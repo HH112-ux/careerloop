@@ -6,7 +6,7 @@
     <div><h1>简历初稿</h1><p>上传 PDF 或粘贴文本。每份原稿独立保留，修正时另存新版本。</p></div>
     <a class="button" href="{% url 'new_resume' %}">＋ 导入初稿</a>
   {% else %}
-    <div><h1>目标岗位 JD</h1><p>粘贴岗位说明并保留原文，方便回看要求的变化。</p></div>
+    <div><h1>目标岗位 JD</h1><p>查看手贴原文与<a href="{% url 'discover' %}">自动找岗</a>保存的来源快照。</p></div>
     <a class="button" href="{% url 'new_job' %}">＋ 新建岗位</a>
   {% endif %}
 </div>
@@ -17,7 +17,8 @@
       {% if kind == "resume" %}
         <h2>{{ record.title }}</h2><small>{% if record.original %}PDF 导入{% else %}粘贴文本{% endif %}</small>
       {% else %}
-        <h2>{{ v.title }} · {{ v.company }}</h2><span class="badge">用户提供／外部未核验</span>
+        <h2>{{ v.title }} · {{ v.company }}</h2>
+        <span class="badge">{{ record.source|default:"用户提供" }}／{{ record.status }}</span>
       {% endif %}
     </div>
     <span>第 {{ v.number }} 版　<small>{{ record.updated_at|date:"Y-m-d H:i" }}</small>　→</span>

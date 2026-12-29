@@ -1,14 +1,25 @@
 {% extends "base.html" %}
 {% block title %}{{ record.title }}{{ version.title }} · 第 {{ version.number }} 版{% endblock %}
 {% block content %}
-<a href="{% url kind|add:'s' %}">← 返回列表</a>
+{% if source_status %}<a href="{% url 'discover' %}">← 自动找岗</a>
+{% else %}<a href="{% url kind|add:'s' %}">← 返回列表</a>{% endif %}
 <section class="panel">
   <div class="heading">
     <div>
       {% if kind == "job" %}
         <h1>{{ version.title }}</h1><p>{{ version.company }}</p>
+        {% if source_status %}
+          <span class="badge">{{ record.source }} · {{ record.external_id }} · {{ source_permission }} · {{ source_status }}</span>
+          <p><a href="{{ version.link }}" rel="noreferrer">查看原始公告</a> · 来源发布 {{ version.metadata.published|default:"未知" }}</p>
+          <small>本版抓取 {{ version.created_at|date:"Y-m-d H:i:s" }} ／ 最近核验岗位 {{ record.verified_at|date:"Y-m-d H:i:s" }}（北京时间）</small>
+          {% if condition_result %}
+            <p>按当前条件 #{{ intent.pk }} 核对本版 · {{ condition_result.0 }}</p>
+            {% for line in condition_result.2 %}<div>{{ line }}</div>{% endfor %}
+          {% endif %}
+        {% else %}
         <span class="badge">用户提供／外部未核验</span>
         {% if version.link %}<p>岗位链接　{{ version.link }}</p>{% endif %}
+        {% endif %}
       {% else %}
         <h1>{{ record.title }}</h1>
         <a href="{% url 'facts:source' version.pk %}">提取与核对本版事实 →</a>
@@ -18,7 +29,8 @@
         {% else %}<p>粘贴导入 · 第 1 版保留原文</p>{% endif %}
       {% endif %}
     </div>
-    {% if version.number == numbers.0 %}
+    {% if source_status %}<small>来源快照 · 只读</small>
+    {% elif version.number == numbers.0 %}
       <a class="button" href="{% url 'edit_'|add:kind record.pk %}">{% if kind == "job" %}编辑岗位{% else %}修正初稿{% endif %}</a>
     {% else %}<a href="{% url kind record.pk %}">返回最新版</a>{% endif %}
   </div>
@@ -30,7 +42,7 @@
   <small>{{ version.created_at|date:"Y-m-d H:i" }} 保存{% if version.number != numbers.0 %} · 历史版本，只读{% endif %}</small>
   <div class="body">{{ version.text }}</div>
   {% if kind == "job" %}
-    <a class="danger" href="{% url 'delete_job' record.pk %}">删除整个岗位</a>
+    {% if not source_status %}<a class="danger" href="{% url 'delete_job' record.pk %}">删除整个岗位</a>{% endif %}
   {% else %}<a href="{% url 'new_job' %}">添加目标岗位 JD →</a>{% endif %}
 </section>
 {% endblock %}

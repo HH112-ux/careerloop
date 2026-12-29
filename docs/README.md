@@ -11,3 +11,4 @@
 |[04-tech-stack-comparison.md](04-tech-stack-comparison.md)|技术栈候选对比|完整候选对比稿|2026-12-29|比较 Django/Python 与 Node/React 两案及成本。|
 |[05-tech-stack-and-architecture.md](05-tech-stack-and-architecture.md)|首版技术选型与架构|技术选型已批准，J1 为规划|2026-12-29（选型）|沿用 Django、PostgreSQL 与 BYO 模型，描述 J1 定时增量与来源适配。|
 |[06-development-roadmap.md](06-development-roadmap.md)|全项目开发路线图|M2／M3 并行和 M4 汇合已确认，实施细节为建议|未排期|映射工程 M1–M8 与 PRD 模块，覆盖并行开发契约、独立验收、集成顺序及发布门槛。|
+|[07-job-discovery.md](07-job-discovery.md)|自动找岗与来源核验|M2 待审|2026-12-30|JobSearch 与国内实习僧/BOSS 的许可边界、运行方法、迁移契约、版本与币种规则及历史实测证据。|

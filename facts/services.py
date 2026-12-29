@@ -5,6 +5,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
+from workspace.discovery.jobs import available_job_versions
 from workspace.models import JobVersion, ResumeVersion
 
 from .models import Fact, FactVersion, Selection
@@ -44,6 +45,8 @@ def get_fact_snapshot(user, resume_version_id, fact_id, fact_version_id):
 
 
 def current_documents(model, user):
+    if model is JobVersion:
+        return available_job_versions(user)
     latest = model.objects.filter(record_id=OuterRef("record_id")).values("pk")[:1]
     return model.objects.filter(pk=Subquery(latest), record__user=user)
 
@@ -75,7 +78,7 @@ def change_fact(user, fact_id, version_id, action, data):
     if version.pk != version_id:
         raise StaleVersion
     if action == "remove":
-        reference = get_object_or_404(Selection, pk=int(data["reference"]), version=version,
+        reference = get_object_or_404(Selection, pk=int(data["reference"]), version__fact=fact,
                                       resume__record__user=user, jd__record__user=user)
         reference.delete()
         return
