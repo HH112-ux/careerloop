@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{% if signup %}注册{% else %}登录{% endif %}{% endblock %}
+{% block content %}
+<section class="panel auth">
+  <h1>{% if signup %}创建账户{% else %}登录 CareerLoop{% endif %}</h1>
+  <p>管理你的简历初稿和目标岗位，随时回看每次修改。</p>
+  <form method="post">{% csrf_token %}
+    {{ form.as_div }}
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="actions">
+      {% if signup %}<button>注册并登录</button><a href="{% url 'login' %}">已有账户，去登录</a>
+      {% else %}<button>登录</button><a href="{% url 'register' %}">注册新账户</a>{% endif %}
+    </div>
+  </form>
+</section>
+{% endblock %}

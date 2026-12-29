@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{% if kind == "resume" %}简历初稿{% else %}目标岗位 JD{% endif %}{% endblock %}
+{% block content %}
+<div class="heading">
+  {% if kind == "resume" %}
+    <div><h1>简历初稿</h1><p>上传 PDF 或粘贴文本。每份原稿独立保留，修正时另存新版本。</p></div>
+    <a class="button" href="{% url 'new_resume' %}">＋ 导入初稿</a>
+  {% else %}
+    <div><h1>目标岗位 JD</h1><p>粘贴岗位说明并保留原文，方便回看要求的变化。</p></div>
+    <a class="button" href="{% url 'new_job' %}">＋ 新建岗位</a>
+  {% endif %}
+</div>
+{% for record in records %}
+  {% with v=record.latest_versions.0 %}
+  <a class="panel row" href="{% url kind record.pk %}">
+    <div>
+      {% if kind == "resume" %}
+        <h2>{{ record.title }}</h2><small>{% if record.original %}PDF 导入{% else %}粘贴文本{% endif %}</small>
+      {% else %}
+        <h2>{{ v.title }} · {{ v.company }}</h2><span class="badge">用户提供／外部未核验</span>
+      {% endif %}
+    </div>
+    <span>第 {{ v.number }} 版　<small>{{ record.updated_at|date:"Y-m-d H:i" }}</small>　→</span>
+  </a>
+  {% endwith %}
+{% empty %}
+  <section class="panel empty">
+    {% if kind == "resume" %}
+      <h2>还没有简历初稿</h2>
+      <p>先导入一份已有简历，核对正文后再添加目标岗位。</p>
+      <a href="{% url 'settings' %}">配置我的模型</a>　·　<a href="{% url 'new_job' %}">先粘贴 JD</a>
+    {% else %}
+      <h2>还没有目标岗位</h2>
+      <p>只需岗位名称、公司和 JD 原文，链接可选。</p>
+      <span class="badge">用户提供／外部未核验</span>
+    {% endif %}
+  </section>
+{% endfor %}
+{% endblock %}

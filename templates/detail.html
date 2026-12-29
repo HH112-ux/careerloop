@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ record.title }}{{ version.title }} · 第 {{ version.number }} 版{% endblock %}
+{% block content %}
+<a href="{% url kind|add:'s' %}">← 返回列表</a>
+<section class="panel">
+  <div class="heading">
+    <div>
+      {% if kind == "job" %}
+        <h1>{{ version.title }}</h1><p>{{ version.company }}</p>
+        <span class="badge">用户提供／外部未核验</span>
+        {% if version.link %}<p>岗位链接　{{ version.link }}</p>{% endif %}
+      {% else %}
+        <h1>{{ record.title }}</h1>
+        {% if record.original %}
+          <a href="{% url 'original' record.pk %}">下载原始 PDF</a>
+          <p>请对照原稿核对文字和顺序。遇到乱码，可在修正时直接粘贴正文。</p>
+        {% else %}<p>粘贴导入 · 第 1 版保留原文</p>{% endif %}
+      {% endif %}
+    </div>
+    {% if version.number == numbers.0 %}
+      <a class="button" href="{% url 'edit_'|add:kind record.pk %}">{% if kind == "job" %}编辑岗位{% else %}修正初稿{% endif %}</a>
+    {% else %}<a href="{% url kind record.pk %}">返回最新版</a>{% endif %}
+  </div>
+  <div class="versions" aria-label="历史版本">
+    {% for n in numbers %}
+      <a {% if n == version.number %}aria-current="page"{% endif %} href="{% url kind|add:'_version' record.pk n %}">第 {{ n }} 版{% if forloop.first %} · 最新{% endif %}</a>
+    {% endfor %}
+  </div>
+  <small>{{ version.created_at|date:"Y-m-d H:i" }} 保存{% if version.number != numbers.0 %} · 历史版本，只读{% endif %}</small>
+  <div class="body">{{ version.text }}</div>
+  {% if kind == "job" %}
+    <a class="danger" href="{% url 'delete_job' record.pk %}">删除整个岗位</a>
+  {% else %}<a href="{% url 'new_job' %}">添加目标岗位 JD →</a>{% endif %}
+</section>
+{% endblock %}

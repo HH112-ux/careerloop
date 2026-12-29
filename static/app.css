@@ -1,0 +1,57 @@
+* { box-sizing: border-box }
+:root { --ink:#162c35; --muted:#526775; --accent:#09665d; --line:#d9e3e4 }
+body { margin:0; background:#f5f8f8; color:var(--ink); font:16px/1.65 system-ui,"PingFang SC",sans-serif; overflow-wrap:anywhere }
+.wrap { width:min(100% - 36px,980px); margin:auto }
+header { background:white; border-bottom:1px solid var(--line) }
+.bar,.account,nav,.heading,.actions,.row,.versions { display:flex; align-items:center; gap:20px; flex-wrap:wrap }
+.bar { min-height:76px; padding:12px 0; gap:34px }
+.brand { font-size:21px; letter-spacing:-.6px; color:var(--ink); font-weight:750 }
+.brand span { display:inline-grid; place-items:center; background:var(--accent); color:white; border-radius:9px; width:33px; line-height:33px }
+.account { margin-left:auto; gap:12px; font-size:14px }
+.account span { overflow:hidden; white-space:nowrap; max-width:130px; text-overflow:ellipsis }
+a { color:var(--accent); font-weight:600; text-decoration:none }
+a:hover { text-decoration:underline }
+nav a,.versions a { color:var(--muted); font-size:15px; padding:6px 10px; border-radius:7px }
+[aria-current] { color:var(--accent); background:#e2f3ee }
+main.wrap { margin:48px auto 80px }
+h1,h2,p { margin:0 0 10px }
+h1 { font-size:28px; line-height:1.35 }
+h2 { font-size:18px; color:var(--ink) }
+p,small,.helptext,.account { color:var(--muted); font-weight:400 }
+small,.helptext { font-size:14px }
+.panel { background:white; border:1px solid var(--line); padding:clamp(20px,4vw,38px); border-radius:16px; margin:18px auto; box-shadow:0 3px 8px #17363004 }
+.auth { max-width:480px }
+.narrow,.notice { max-width:760px }
+.empty { text-align:center; padding:66px 20px }
+.heading,.row { justify-content:space-between }
+.heading { margin-bottom:24px }
+.row { padding:22px 26px; margin:12px auto }
+.row:hover { border-color:var(--accent); text-decoration:none }
+.badge { display:inline-block; background:#fff3d9; color:#825000; font-size:14px; padding:3px 9px; font-weight:600; border-radius:6px }
+label { display:inline-block; margin:18px 0 6px; font-weight:600 }
+input,textarea,button,.button { font:inherit; border:1px solid #bbcaca; border-radius:8px; color:var(--ink); padding:10px 12px }
+input:not([type=checkbox]),textarea { display:block; background:#fcfdfd; width:100% }
+textarea { min-height:260px; resize:vertical }
+input[type=checkbox] { width:18px; height:18px; accent-color:var(--accent); vertical-align:middle }
+:focus-visible { outline:3px solid #35998f; outline-offset:3px }
+.helptext ul { margin:4px 0; padding-left:22px }
+.actions { margin-top:26px }
+button,.button { background:var(--accent); color:white; font-weight:600; border:none; padding:10px 19px; cursor:pointer }
+button:hover,.button:hover { filter:brightness(.9); text-decoration:none }
+.secondary,.subtle { background:#eef4f4; color:var(--accent) }
+.subtle { padding:5px 10px }
+.versions { border-top:1px solid var(--line); padding:18px 0 10px; gap:8px }
+.body { white-space:pre-wrap; margin:20px 0 28px; padding:22px; border-radius:10px; background:#f5f8f8; line-height:1.85 }
+.notice { color:var(--accent); margin:0 auto 15px; padding:12px 18px; background:#def3ea; border-radius:8px }
+.danger,.errorlist,.error { color:#a02929 }
+.error { background:#ffeded }
+.delete { background:#a02929 }
+@media (max-width:720px) {
+  .bar { gap:12px }
+  nav { order:3; width:100%; gap:2px; justify-content:space-between }
+  nav a { padding:5px; font-size:14px }
+  main.wrap { margin-top:26px }
+  .account span { max-width:70px }
+  .heading,.actions { gap:12px }
+  .row,.body { padding:16px }
+}
