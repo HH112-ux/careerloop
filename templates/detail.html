@@ -11,6 +11,7 @@
         {% if version.link %}<p>岗位链接　{{ version.link }}</p>{% endif %}
       {% else %}
         <h1>{{ record.title }}</h1>
+        <a href="{% url 'facts:source' version.pk %}">提取与核对本版事实 →</a>
         {% if record.original %}
           <a href="{% url 'original' record.pk %}">下载原始 PDF</a>
           <p>请对照原稿核对文字和顺序。遇到乱码，可在修正时直接粘贴正文。</p>

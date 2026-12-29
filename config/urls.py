@@ -1,12 +1,13 @@
 from django.contrib.auth import views as auth
 from django.contrib.auth.decorators import login_not_required
-from django.urls import path
+from django.urls import include, path
 from django.views.static import serve
 from django.conf import settings
 
 from workspace import views
 
 urlpatterns = [
+    path("facts/", include("facts.urls")),
     path("login/", auth.LoginView.as_view(template_name="account.html", redirect_authenticated_user=True), name="login"),
     path("register/", views.register, name="register"),
     path("logout/", auth.LogoutView.as_view(), name="logout"),

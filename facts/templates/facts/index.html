@@ -1,0 +1,27 @@
+{% extends "facts/base.html" %}
+{% block profile %}
+<div class="heading">
+  <div><h1>个人档案</h1><p>从已有简历提取草稿，逐项核对后再按岗选用。</p></div>
+  <a class="button" href="{% url 'new_resume' %}">导入初稿</a>
+</div>
+{% if sources %}
+<section class="panel">
+  <h2>选择简历版本</h2>
+  <div class="versions">
+    {% for source in sources %}
+      <a href="{% url 'facts:source' source.pk %}">{{ source.record.title }} · 第 {{ source.number }} 版 · #{{ source.record_id }}</a>
+    {% endfor %}
+  </div>
+</section>
+<h2>经历库</h2>
+<nav aria-label="事实类别">
+  <a {% if not category %}aria-current="page"{% endif %} href="{% url 'facts:index' %}">全部</a>
+  {% for value,label in categories %}
+    <a {% if category == value %}aria-current="page"{% endif %} href="?category={{ value }}">{{ label }}</a>
+  {% endfor %}
+</nav>
+{% include "facts/list.html" %}
+{% else %}
+<p class="panel empty">先上传文本型 PDF 或粘贴简历，再开始建立档案。</p>
+{% endif %}
+{% endblock %}

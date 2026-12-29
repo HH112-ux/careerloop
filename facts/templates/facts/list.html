@@ -1,0 +1,12 @@
+{% for v in versions %}
+  <a class="panel row" href="{% url 'facts:detail' v.fact_id %}">
+    <div>
+      <small>{{ v.get_category_display }} · {{ v.fact.get_origin_display }} · 事实第 {{ v.number }} 版</small>
+      <h2>{{ v.text|truncatechars:140 }}</h2>
+      <small>{{ v.fact.source.record.title }} · 简历第 {{ v.fact.source.number }} 版{% if v.fact.line %} · 第 {{ v.fact.line }} 行{% endif %}</small>
+    </div>
+    {% if v.confirmed_at %}<span class="badge verified">已确认</span>{% else %}<span class="badge">待确认</span>{% endif %}
+  </a>
+{% empty %}
+  <p class="panel empty">暂无事实。可从简历提取或手动补充。</p>
+{% endfor %}
