@@ -1,6 +1,8 @@
 # 归档说明
 
 > 完整候选对比稿，最终批准决策见 `05-tech-stack-and-architecture.md`。原始复现证据位于 `/tmp/careerloop-research.D7lt6atb/stack/`。
+>
+> 下文保留候选栈对比时的渠道假设和 PRD 验收编号。J1 定时增量、来源适配和真实来源验收以[首版架构](05-tech-stack-and-architecture.md#j1-智能找岗规划)及[当前 PRD](PRD-MVP.md)为准。
 
 # CL-T01 ｜ CareerLoop 首版整套候选技术比较
 
