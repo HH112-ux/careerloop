@@ -38,17 +38,20 @@
       <small>第 {{ v.number }} 版 · {{ v.get_category_display }} · {{ v.get_action_display }} · {{ v.created_at|date:"Y-m-d H:i" }}</small>
       <p>{{ v.text|linebreaksbr }}</p>
       {% for ref in v.selections.all %}
-        <div>{{ ref.jd.company }} · {{ ref.jd.title }}（JD 第 {{ ref.jd.number }} 版） · {{ ref.resume.record.title }} 第 {{ ref.resume.number }} 版
+        <div>
+          {% if ref.visible_jd %}
+            {{ ref.visible_jd.company }} · {{ ref.visible_jd.title }}（JD 第 {{ ref.visible_jd.number }} 版）
+          {% else %}<span class="badge">岗位已过期或许可失效，引用不可用</span>{% endif %}
+          · {{ ref.resume.record.title }} 第 {{ ref.resume.number }} 版
           {% if v.pk != version.pk %}<span class="badge">事实已换版，需复核</span>
           {% elif ref.newer_jd or ref.newer_resume %}<span class="badge">简历或 JD 已换版，需重新选用</span>
-          {% else %}
-            <span class="badge verified">已选用</span>
-            <form method="post">{% csrf_token %}
-              <input type="hidden" name="version" value="{{ expected }}">
-              <input type="hidden" name="reference" value="{{ ref.pk }}">
-              <button class="subtle" name="action" value="remove">取消选用</button>
-            </form>
+          {% elif ref.visible_jd %}<span class="badge verified">已选用</span>
           {% endif %}
+          <form method="post">{% csrf_token %}
+            <input type="hidden" name="version" value="{{ expected }}">
+            <input type="hidden" name="reference" value="{{ ref.pk }}">
+            <button class="subtle" name="action" value="remove">取消选用</button>
+          </form>
         </div>
       {% endfor %}
     </article>

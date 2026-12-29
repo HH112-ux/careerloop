@@ -7,6 +7,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods
 
+from workspace.discovery.jobs import permitted_job_history
 from workspace.models import JobVersion, ResumeVersion
 
 from .extraction import ParseError, active_config, candidates, extract, scope_for
@@ -99,7 +100,10 @@ def detail(request, pk):
                 return redirect("facts:detail", pk)
     references = Selection.objects.filter(
         jd__record__user=request.user, resume__record__user=request.user,
-    ).select_related("jd", "resume__record").defer("jd__text", "resume__text").annotate(
+    ).select_related("resume__record").defer("resume__text").prefetch_related(
+        Prefetch("jd", queryset=permitted_job_history(request.user).only("title", "company", "number"),
+                 to_attr="visible_jd"),
+    ).annotate(
         newer_jd=Exists(JobVersion.objects.filter(record_id=OuterRef("jd__record_id"),
                                                   number__gt=OuterRef("jd__number"))),
         newer_resume=Exists(ResumeVersion.objects.filter(record_id=OuterRef("resume__record_id"),

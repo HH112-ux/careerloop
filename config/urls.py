@@ -5,6 +5,7 @@ from django.views.static import serve
 from django.conf import settings
 
 from workspace import views
+from workspace.discovery.views import discover
 
 urlpatterns = [
     path("facts/", include("facts.urls")),
@@ -13,6 +14,7 @@ urlpatterns = [
     path("logout/", auth.LogoutView.as_view(), name="logout"),
     path("settings/", views.model_settings, name="settings"),
     path("", views.records, {"kind": "resume"}, name="resumes"),
+    path("discover/", discover, name="discover"),
     path("jobs/", views.records, {"kind": "job"}, name="jobs"),
     path("resumes/<int:pk>/original/", views.original, name="original"),
     path("jobs/<int:pk>/delete/", views.delete_job, name="delete_job"),

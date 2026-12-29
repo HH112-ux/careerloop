@@ -14,6 +14,7 @@
   <nav>
     <a {% if kind == "facts" %}aria-current="page"{% endif %} href="{% url 'facts:index' %}">个人档案</a>
     <a {% if kind == "resume" %}aria-current="page"{% endif %} href="{% url 'resumes' %}">简历初稿</a>
+    <a {% if kind == "discover" %}aria-current="page"{% endif %} href="{% url 'discover' %}">自动找岗</a>
     <a {% if kind == "job" %}aria-current="page"{% endif %} href="{% url 'jobs' %}">目标岗位 JD</a>
     <a {% if request.resolver_match.url_name == "settings" %}aria-current="page"{% endif %} href="{% url 'settings' %}">模型设置</a>
   </nav>
