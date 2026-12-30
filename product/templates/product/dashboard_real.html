@@ -6,7 +6,7 @@
     <p class="kicker">真实工作区</p>
     <h1>{{ task.headline }}</h1>
   </div>
-  <p class="page-note">这里只读取当前登录账户的真实数据。终审导出与留存仅在隔离演示中提供。</p>
+  <p class="page-note">这里只读取当前登录账户的真实数据。M6 终审与 PDF 导出已接入真实后端；M7 留存与删除仍为规划，可在隔离演示中预览。</p>
 </div>
 
 <section class="card task-card" aria-labelledby="real-task-title">
@@ -16,7 +16,7 @@
       <h2 id="real-task-title">{{ task.headline }}</h2>
     </div>
     <div class="progress-count">
-      <strong>1–5</strong><span>/ 6 步已接入真实后端</span>
+      <strong>1–6</strong><span>/ 6 步已接入真实后端</span>
     </div>
   </div>
   <p class="task-outcome">{{ task.outcome }}</p>
@@ -35,7 +35,7 @@
 <section class="card task-steps-section" aria-labelledby="real-steps-title">
   <div class="section-head-row">
     <h2 id="real-steps-title">全部步骤</h2>
-    <span class="small muted">真实后端已接入第 1–5 步；第 6 步为演示阶段，不写入真实账户</span>
+    <span class="small muted">第 1–6 步已接入真实后端；M7 留存与删除仍为规划，可在隔离演示中预览</span>
   </div>
   <ol class="task-step-list">
     {% for step in task.steps %}
@@ -106,7 +106,7 @@
 <section class="boundary-block" aria-labelledby="modules-title">
   <div class="section-head-row">
     <h2 id="modules-title">真实后端边界</h2>
-    <a class="small" href="{% url 'demo_dashboard' %}">在虚构演示中体验第 6 步 →</a>
+    <a class="small" href="{% url 'rewriting:versions' %}">打开按岗版本与终审 →</a>
   </div>
   <p class="small muted">{{ task.boundary_note }}</p>
   <div class="table-wrap">

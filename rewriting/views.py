@@ -337,7 +337,7 @@ def _render_workbench(request, run, match_state, state):
     if counts["unprocessed"]:
         next_step = "继续逐项审核"
     elif counts["total"]:
-        next_step = "逐项已处理，可交由 M6 终审接入后确认"
+        next_step = "逐项已处理，请核对终审依据"
     else:
         next_step = "先核对范围并生成待审提案"
     has_generated = bool(
@@ -360,6 +360,8 @@ def _render_workbench(request, run, match_state, state):
         .order_by("-created_at", "-pk")
         .first()
     )
+    if not counts["total"] and latest_generation and latest_generation.outcome == "no_changes":
+        next_step = "核对无需修改的理由与原文"
     category_labels = dict(Category.choices)
     facts = [
         fact | {

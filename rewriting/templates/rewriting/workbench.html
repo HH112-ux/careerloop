@@ -4,6 +4,7 @@
 {% block content %}
 <script defer src="{% static 'rewriting.js' %}"></script>
 <div class="rewrite-breadcrumb">
+  <a href="{% url 'rewriting:versions' %}">按岗版本中心</a>
   <a href="{% url 'rewriting:index' %}">← 按岗改写</a>
   <a href="{% url 'rewriting:job' run.job_id %}">岗位工作台</a>
   {% if matching_report_url %}<a href="{{ matching_report_url }}">有效匹配报告 #{{ run.pk }}</a>{% endif %}
@@ -73,7 +74,7 @@
       <div>
         <span class="summary-label">下一步</span>
         <strong>{{ next_step }}</strong>
-        <small>M5 只完成逐项审核与草稿；终审/导出由后续 M6 接入。</small>
+        {% if not content_locked %}<a data-review href="{% url 'rewriting:final' draft.pk %}">核对正文与终审 →</a>{% endif %}
       </div>
     </div>
 
@@ -265,7 +266,7 @@
       <a href="{% url 'facts:index' %}">个人档案</a>
       <a href="{% url 'rewriting:index' %}">按岗改写列表</a>
     </div>
-    <small>M5 不提供最终确认/导出界面或 PDF；审批绑定与失效服务已为 M6 预留。撤回授权与删除资料分别处理；已发送内容无法追回。</small>
+    <small>只有完成终审的有效版本可导出 PDF。撤回授权与删除资料分别处理；已发送内容无法追回。</small>
   </section>
 {% endif %}
 {% endblock %}

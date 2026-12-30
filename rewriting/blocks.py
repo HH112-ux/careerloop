@@ -10,8 +10,12 @@ class BlockConflict(Exception):
         self.reason = reason
 
 
+def normalize_newlines(text):
+    return str(text).replace("\r\n", "\n").replace("\r", "\n")
+
+
 def normalize_text(text):
-    return str(text).replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "")
+    return normalize_newlines(text).replace("\x00", "")
 
 
 def parse_blocks(text):
@@ -66,7 +70,10 @@ def apply_modify(blocks, block_id, original_text, applied_text):
     index = _index_of(result, block_id)
     block = result[index]
     before_text = block["text"]
-    if not applied_text or applied_text == original_text:
+    if not applied_text:
+        raise BlockConflict("no_change")
+    applied_text = normalize_newlines(applied_text)
+    if applied_text == original_text:
         raise BlockConflict("no_change")
     if not original_text:
         raise BlockConflict("target_invalid")
@@ -118,6 +125,7 @@ def apply_add(blocks, anchor_block_id, placement, text, new_block_id):
     result = clone_blocks(blocks)
     if any(block["id"] == new_block_id for block in result):
         raise BlockConflict("duplicate_block")
+    text = normalize_newlines(text)
     if placement == "end" or not anchor_block_id:
         index = len(result)
     else:
@@ -222,10 +230,10 @@ def undo_modify(blocks, effect):
         None,
     )
     if target_position is not None:
-        target_applied = effect.get("applied_text") or ""
+        target_applied = normalize_newlines(effect.get("applied_text") or "")
         for later in history[target_position + 1:]:
-            later_before = later.get("before_text") or ""
-            later_original = later.get("original_text") or ""
+            later_before = normalize_newlines(later.get("before_text") or "")
+            later_original = normalize_newlines(later.get("original_text") or "")
             if later_before.count(target_applied) != 1:
                 raise BlockConflict("target_changed")
             target_start = later_before.index(target_applied)
@@ -235,16 +243,24 @@ def undo_modify(blocks, effect):
             if later_start < target_end and target_start < later_end:
                 raise BlockConflict("target_changed")
         history = [
-            entry for position, entry in enumerate(history)
+            {
+                **entry,
+                **{
+                    key: normalize_newlines(entry[key])
+                    for key in ("original_text", "applied_text", "before_text", "after_text")
+                    if isinstance(entry.get(key), str)
+                },
+            }
+            for position, entry in enumerate(history)
             if position != target_position
         ]
     elif int(block.get("revision", 1)) > int(effect.get("after_revision", 1)):
         raise BlockConflict("target_changed")
-    current = result[index]["text"]
-    before_text = effect["before_text"]
-    after_text = effect["after_text"]
-    applied_text = effect.get("applied_text") or ""
-    original_text = effect.get("original_text") or ""
+    current = normalize_newlines(result[index]["text"])
+    before_text = normalize_newlines(effect["before_text"])
+    after_text = normalize_newlines(effect["after_text"])
+    applied_text = normalize_newlines(effect.get("applied_text") or "")
+    original_text = normalize_newlines(effect.get("original_text") or "")
     if current == after_text:
         restored = before_text
     elif applied_text and original_text and current.count(applied_text) == 1:
@@ -264,7 +280,7 @@ def undo_add(blocks, effect):
     block_id = effect["block_id"]
     index = _index_of(result, block_id)
     block = result[index]
-    if (block["text"] != effect.get("applied_text")
+    if (normalize_newlines(block["text"]) != normalize_newlines(effect.get("applied_text") or "")
             or int(block.get("revision", 1)) != int(effect.get("after_revision", 1))):
         raise BlockConflict("target_changed")
     result.pop(index)
@@ -277,6 +293,7 @@ def undo_delete(blocks, effect):
     if any(block["id"] == block_id for block in result):
         raise BlockConflict("target_exists")
     removed = copy.deepcopy(effect["removed_block"])
+    removed["text"] = normalize_newlines(removed["text"])
     next_id = effect.get("next_id") or ""
     prev_id = effect.get("prev_id") or ""
     ids = block_ids(result)

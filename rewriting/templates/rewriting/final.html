@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}终审 · 版本 #{{ draft.pk }}{% endblock %}
+{% block content %}
+<script defer src="{% static 'rewriting.js' %}"></script>
+<div class="rewrite-breadcrumb">
+  <a href="{% url 'rewriting:versions' %}">← 按岗版本中心</a>
+  <a href="{% url 'rewriting:workbench' draft.source_run_id %}">返回逐项审核</a>
+  <a href="{% url 'matching:index' %}">岗位匹配</a>
+  <a href="{% url 'facts:index' %}">个人档案</a>
+</div>
+{% if error %}<div class="alert alert-danger" role="alert"><span class="alert-icon" aria-hidden="true">!</span><div>{{ error }}</div></div>{% endif %}
+{% if not review.visible %}
+<section class="card panel">
+  <h1>版本 #{{ draft.pk }} · 需复核</h1>
+  <p>原稿、岗位、报告或授权已变化。本版正文与依据已隐藏，无法确认或下载。请返回工作台核对授权或重新匹配。</p>
+</section>
+{% else %}
+{% with job=review.state.job resume=review.state.resume_version %}
+<section class="card panel">
+  <div class="between">
+    <div><h1>{{ job.title }} · 简历终审</h1><p>{{ job.company }} · 岗位 #{{ draft.job_id }} · JD #{{ draft.jd_version_id }} · {{ job.status }}</p></div>
+    <span class="badge{% if review.approval %} verified{% endif %}">{{ review.status }}</span>
+  </div>
+  <p>版本 #{{ draft.pk }} · 正文第 {{ draft.body_version }} 版　/　原稿 {{ resume.record.title }} 第 {{ resume.number }} 版 #{{ resume.pk }}　/　匹配报告 #{{ draft.source_run_id }}</p>
+  <details><summary>核对岗位与原稿全文</summary><h3>JD 原文</h3><div class="body">{{ job.text }}</div><h3>简历原稿</h3><div class="body">{{ resume.text }}</div></details>
+</section>
+{% endwith %}
+{% if review.reason %}<div class="alert alert-info" role="status"><span class="alert-icon" aria-hidden="true">i</span><div>分析成功，无需修改。{{ review.reason }}</div></div>{% endif %}
+{% for message in review.blockers %}<div class="alert alert-danger" role="alert"><span class="alert-icon" aria-hidden="true">!</span><div>{{ message }}</div></div>{% endfor %}
+<form method="post" data-final>
+  {% csrf_token %}
+  <input type="hidden" name="approval" value="{{ review.approval.pk }}">
+  <input type="hidden" name="snapshot" value="{{ review.token }}">
+  <section class="card panel">
+    <h2>已保存正文 · 第 {{ draft.body_version }} 版</h2>
+    <p>PDF 仅包含下方正文，段落顺序保持一致。分页随文字长度调整。</p>
+    <div class="body" id="saved">{{ saved_body }}</div>
+    <details {% if error %}open{% endif %} {% if not review.editable %}hidden{% endif %}>
+      <summary>编辑正文与顺序</summary>
+      <label for="body">每段一行。可排序、删除，或使用已选确认事实原文。保存后需重新终审。</label>
+      <textarea name="body" id="body" {% if not review.editable %}readonly{% endif %}>
+{{ body }}</textarea>
+      {% if review.editable %}<div class="actions">
+        <button class="btn" data-variant="outline" name="action" value="save" formnovalidate>保存新版</button>
+        <a href="{% url 'rewriting:final' draft.pk %}">放弃编辑</a>
+      </div>{% endif %}
+    </details>
+    <p class="dirty-note" role="alert" hidden>有未保存编辑，请先保存或放弃，再确认或下载。</p>
+  </section>
+  <section class="card panel">
+    <h2>正文与冲突依据 · {{ review.facts|length }} 条已确认事实</h2>
+    {% for fact in review.facts %}
+    <div class="fact-row">
+      <small>事实 #{{ fact.fact_id }} · 版本 #{{ fact.fact_version_id }} · 来源简历 #{{ fact.resume_version_id }}{% if fact.line %} 第 {{ fact.line }} 行{% endif %} · 本人确认于 {{ fact.confirmed_at|date:"Y-m-d H:i" }}</small>
+      <div class="quote">{{ fact.text }}</div>
+    </div>
+    {% endfor %}
+    {% if review.warnings %}
+      <h3>岗位硬条件不符 · 请确认知情</h3>
+      {% for warning in review.warnings %}<p class="badge">{{ warning }}</p>{% endfor %}
+    {% else %}<p>未发现已知岗位硬条件冲突。信息不足的项目仍需自行核对。</p>{% endif %}
+    {% if review.approval %}
+      <p>已于 {{ review.approval.confirmed_at|date:"Y-m-d H:i:s" }} 确认 · 审批 #{{ review.approval.pk }}{% if review.warnings %} · 已知悉岗位冲突{% endif %}</p>
+      <div class="actions"><button class="btn" data-clean formaction="{% url 'rewriting:download' draft.pk review.approval.pk %}">下载第 {{ draft.body_version }} 版 PDF</button></div>
+    {% elif not review.blockers %}
+      {% if review.warnings %}<label class="consent"><input required type="checkbox" name="acknowledge" value="yes">我已知悉以上岗位硬条件冲突，仍选择继续。</label>{% endif %}
+      <label class="consent"><input type="checkbox" required name="confirm" value="yes">我已核对岗位、正文、顺序和事实依据，确认版本 #{{ draft.pk }} 的第 {{ draft.body_version }} 版正文。</label>
+      <div class="actions"><button class="btn" data-clean name="action" value="confirm">确认此版本</button></div>
+    {% else %}
+      <div class="actions"><a class="btn" data-variant="outline" href="{% url 'rewriting:workbench' draft.source_run_id %}">回到工作台处理</a></div>
+    {% endif %}
+  </section>
+</form>
+{% endif %}
+{% endblock %}

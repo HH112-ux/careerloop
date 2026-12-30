@@ -25,7 +25,7 @@ REAL_MODULES = [
     {"label": "手贴 JD", "description": "原文、版本与外部未核验标识", "status": "真实可用"},
     {"label": "找岗 · 匹配", "description": "意向条件、三态筛选、证据报告与追问", "status": "真实可用"},
     {"label": "按岗改写", "description": "岗位草稿、逐项审核与版本记录", "status": "真实可用"},
-    {"label": "终审 · 导出", "description": "审批绑定、单栏 PDF", "status": "演示适配器"},
+    {"label": "终审 · 导出", "description": "按岗版本中心、终审绑定与单栏中文 PDF", "status": "真实可用"},
     {"label": "留存 · 删除", "description": "90 天计时、提醒、影响说明与清理", "status": "演示适配器"},
 ]
 
@@ -154,7 +154,7 @@ class RealWorkspaceProvider:
             jobs=job_items,
             facts=fact_items,
             modules=REAL_MODULES,
-            boundary_note="当前页面只读取当前登录账户的真实数据。终审导出和留存仅供演示，不在真实账户中写入模拟结果。",
+            boundary_note="当前页面只读取当前登录账户的真实数据。M6 按岗版本、终审与中文 PDF 由真实后端提供；M7 留存与删除仍为规划，仅在隔离演示中体验。",
         )
 
     def account(self) -> AccountView:

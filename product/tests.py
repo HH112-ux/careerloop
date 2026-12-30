@@ -308,7 +308,7 @@ class RealWorkspaceTests(TestCase):
         self.client = Client()
 
     def test_login_required_for_real_pages(self):
-        for name in ("account_settings", "resumes", "jobs", "settings", "facts:index"):
+        for name in ("account_settings", "resumes", "jobs", "settings", "facts:index", "rewriting:versions"):
             response = self.client.get(reverse(name))
             self.assertEqual(response.status_code, 302)
             self.assertIn("/login/", response["Location"])
@@ -340,6 +340,18 @@ class RealWorkspaceTests(TestCase):
         self.assertEqual(self.client.get(reverse("resumes")).status_code, 200)
         self.assertEqual(self.client.get(reverse("facts:index")).status_code, 200)
         self.assertEqual(self.client.get(reverse("account_settings")).status_code, 200)
+
+    def test_real_dashboard_and_nav_use_real_m6_version_center(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, reverse("rewriting:versions"))
+        self.assertContains(response, "1–6")
+        self.assertNotContains(response, "仅演示")
+        versions = self.client.get(reverse("rewriting:versions"))
+        self.assertEqual(versions.status_code, 200)
+        self.assertContains(versions, "按岗版本中心")
+        self.assertContains(versions, 'class="btn"')
+        self.assertContains(versions, 'class="card panel"')
 
     def test_register_login_and_account_pages(self):
         password = token_urlsafe(18)

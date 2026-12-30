@@ -65,6 +65,7 @@ def _real_nav(current):
                 _nav_item("目标岗位 JD", reverse("jobs"), "jobs", current),
                 _nav_item("岗位匹配", reverse("matching:index"), "matching", current),
                 _nav_item("按岗改写", reverse("rewriting:index"), "rewriting", current),
+                _nav_item("版本与终审", reverse("rewriting:versions"), "versions", current),
             ],
         },
         {
@@ -112,6 +113,8 @@ def _resolve_active(request, shell_mode):
     name = match.url_name if match else ""
     namespace = match.namespace if match else ""
     if namespace in ("facts", "matching", "rewriting"):
+        if namespace == "rewriting" and name in ("versions", "final", "download"):
+            return "versions"
         return namespace
     if shell_mode == "demo":
         mapping = {

@@ -19,7 +19,7 @@ from .providers import RealWorkspaceProvider
 
 
 # ---------------------------------------------------------------------------
-# Real workspace (M1–M5 backend integration)
+# Real workspace (M1–M6 backend integration)
 # ---------------------------------------------------------------------------
 
 
@@ -102,7 +102,7 @@ def _real_task(summary):
     for number, key, label, route, description in (
         ("04", "match", "看匹配与证据", "matching:index", "核对版本、已选事实与授权，查看匹配报告"),
         ("05", "workspace", "审核逐条改写", "rewriting:index", "从有效匹配报告进入岗位工作台，逐条审核提案"),
-        ("06", "review", "终审并导出", "demo_dashboard", "仅在虚构演示中体验，不读取真实资料"),
+        ("06", "review", "终审并导出", "rewriting:versions", "查看按岗版本中心，核对正文并终审、下载同版中文 PDF"),
     ):
         steps.append(
             {
@@ -110,7 +110,7 @@ def _real_task(summary):
                 "number": number,
                 "label": label,
                 "status": "todo",
-                "status_label": "仅演示" if key == "review" else "进入",
+                "status_label": "进入",
                 "summary": description,
                 "url": reverse(route),
                 "is_current": False,
