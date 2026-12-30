@@ -1,0 +1,45 @@
+<article class="match-item conclusion-{{ row.item.conclusion }}">
+  <div class="heading">
+    <div><h3>{{ row.item.requirement }}</h3></div>
+    <span class="badge">{{ row.item.get_conclusion_display }}</span>
+  </div>
+  <blockquote class="quote">JD 原句：{{ row.item.jd_quote }}</blockquote>
+  <p>{{ row.item.reason }}</p>
+  {% if row.evidence %}
+    <div class="evidence-list">
+      {% for cell in row.evidence %}
+        <div class="evidence-card">
+          <div class="heading">
+            <strong>{{ cell.evidence.get_relation_display }} · 事实版本 #{{ cell.evidence.fact_version_pk }}</strong>
+            <a href="{% url 'facts:detail' cell.fact.fact_id %}">查看事实版本 →</a>
+          </div>
+          <p>{{ cell.fact.text }}</p>
+          <small>{{ cell.fact.category_label }} · 确认于 {{ cell.fact.confirmed_at|date:"Y-m-d H:i" }} · 证据来源简历 #{{ cell.fact.resume_version_id }}{% if cell.fact.line %} 第 {{ cell.fact.line }} 行{% endif %}</small>
+          {% if cell.evidence.resume_quote %}
+            <blockquote class="quote">简历原句：{{ cell.evidence.resume_quote }}</blockquote>
+          {% endif %}
+          <p><small>{{ cell.evidence.explanation }}</small></p>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p><span class="badge">信息不足：未引用任何事实</span> 未提及或证据不能回答时，不会写成已具备，也不会推定不会。</p>
+  {% endif %}
+  <details class="correct">
+    <summary>纠正要求类型</summary>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="correct_item">
+      <input type="hidden" name="item_id" value="{{ row.item.pk }}">
+      <label>要求类型
+        <select name="kind">
+          {% for value,label in kind_choices %}
+            <option value="{{ value }}" {% if value == row.item.kind %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button class="subtle" type="submit">保存分类</button>
+    </form>
+    <small>模型分类为“{{ row.item.get_model_kind_display }}”{% if row.item.corrected_at %}，已由用户显式更正{% endif %}。系统不会自动把推断升格为硬条件。</small>
+  </details>
+</article>

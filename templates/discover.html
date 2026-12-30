@@ -64,7 +64,9 @@
     <small>成功 {{ run.batches }} 批 · 最近成功 {{ run.succeeded|date:"m-d H:i:s"|default:"尚无" }} · 新增 {{ run.progress.new|default:0 }} · 更新 {{ run.progress.changed|default:0 }} · 下次检查 {{ run.due|date:"m-d H:i:s"|default:"待安排" }}</small>
   {% endfor %}
   {% if selected %}
-    <p>{% if selected_result %}保留选择{% else %}原选择{% endif %} · <a href="{% url 'job_version' selected.record_id selected.number %}">{{ selected.title }} ／ {{ selected.company }} · 第 {{ selected.number }} 版</a> · {{ selected_state }}{% if selected_result %} · {{ selected_result.0 }}{% endif %}</p>
+    <p>{% if selected_result %}保留选择{% else %}原选择{% endif %} · <a href="{% url 'job_version' selected.record_id selected.number %}">{{ selected.title }} ／ {{ selected.company }} · 第 {{ selected.number }} 版</a> · {{ selected_state }}{% if selected_result %} · {{ selected_result.0 }}{% endif %}
+      {% if selected_state == "已核验" %} · <a href="{% url 'matching:index' %}?job_id={{ selected.record_id }}&jd_version_id={{ selected.pk }}">进入岗位匹配 →</a>{% endif %}
+    </p>
     {% if selected_result %}{% for line in selected_result.2 %}<div>{{ line }}</div>{% endfor %}{% endif %}
   {% elif intent.selected_id %}
     <p>原选择的来源许可待复核，暂不可用。</p>

@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% block title %}岗位匹配运行 #{{ run.pk }}{% endblock %}
+{% block content %}
+<a href="{% url 'matching:index' %}">← 岗位匹配</a>
+
+{% if not state.valid %}
+  <section class="panel">
+    <div class="heading">
+      <div>
+        <h1>匹配运行 #{{ run.pk }}</h1>
+        <p>状态：<span class="badge">{{ run.get_status_display }}</span></p>
+      </div>
+    </div>
+    {% if run.status == "processing" %}
+      <p>本次分析仍在处理中。请稍后刷新；若长时间未完成，可返回重新选择并运行。</p>
+      <div class="actions"><a class="button secondary" href="">刷新状态</a><a href="{% url 'matching:index' %}">返回匹配入口</a></div>
+    {% else %}
+      {% if run.error_message %}<div role="alert" class="notice error">{{ run.error_message }}</div>{% endif %}
+      <p>旧结果不再展示，也不会被复用。当前仅保留绑定标识：岗位 #{{ run.job_id }} / JD #{{ run.jd_version_id }} / 目标简历 #{{ run.resume_version_id }}。</p>
+      {% if previous %}
+        <p><a href="{% url 'matching:report' previous.pk %}">查看上次仍有效的成功结果 →</a></p>
+      {% endif %}
+      <form method="post" action="{% url 'matching:retry' run.pk %}">
+        {% csrf_token %}
+        <div class="actions">
+          <button>核对当前状态并重跑</button>
+          <a href="{% url 'matching:index' %}?job_id={{ run.job_id }}&jd_version_id={{ run.jd_version_id }}&resume_version_id={{ run.resume_version_id }}">重新选择版本</a>
+        </div>
+      </form>
+      <small>重跑会重新检查当前版本、事实选用、岗位许可与模型授权；不会复用旧结论。</small>
+    {% endif %}
+  </section>
+{% else %}
+  <section class="panel">
+    <div class="heading">
+      <div>
+        <h1>{{ inputs.job.title }}</h1>
+        <p>{{ inputs.job.company }} · 匹配运行 #{{ run.pk }} · <span class="badge">{{ run.get_status_display }}</span></p>
+        {% if inputs.job.source_type == "manual" %}
+          <span class="badge">用户提供／外部未核验</span>
+        {% else %}
+          <span class="badge">{{ inputs.job.source }} · {{ inputs.job.status }} · {{ inputs.job.permission }}</span>
+        {% endif %}
+      </div>
+      <form method="post" action="{% url 'matching:retry' run.pk %}">
+        {% csrf_token %}
+        <button class="secondary">重新分析当前绑定</button>
+      </form>
+    </div>
+    <dl class="binding">
+      <dt>绑定版本</dt>
+      <dd>岗位 #{{ inputs.binding.selection.job_id }} / JD 版本 #{{ inputs.binding.selection.jd_version_id }} / 目标简历 #{{ inputs.binding.selection.resume_version_id }} / 事实版本 {% for fact_id in selected_fact_ids %}#{{ fact_id }} {% empty %}无{% endfor %}</dd>
+      <dt>原文入口</dt>
+      <dd>
+        <a href="{% url 'job' inputs.job.job_id %}">查看 JD 版本</a>
+        {% if run.resume_revision %}<a href="{% url 'resume_version' run.resume_revision.record_id run.resume_revision.number %}">查看目标简历</a>{% endif %}
+        {% if inputs.job.link %}<a href="{{ inputs.job.link }}" rel="noreferrer">原始公告 ↗</a>{% endif %}
+      </dd>
+      {% if inputs.job.source_type == "feed" %}
+        <dt>来源时间</dt>
+        <dd><small>来源发布 {{ inputs.job.source_time|default:"未知" }} · 抓取 {{ inputs.job.fetched_at|date:"Y-m-d H:i:s"|default:"未知" }} · 核验 {{ inputs.job.verified_at|date:"Y-m-d H:i:s"|default:"未知" }} · 到期 {{ inputs.job.expires_at|date:"Y-m-d H:i:s"|default:"未披露" }}</small></dd>
+      {% endif %}
+      <dt>模型与授权</dt>
+      <dd><small>接收方 {{ run.recipient }} · Provider {{ run.provider }} · 模板 {{ run.prompt_version }} · 完成于 {{ run.finished_at|date:"Y-m-d H:i:s" }}（北京时间）</small></dd>
+    </dl>
+    <p><small>本结果绑定上述具体版本。JD 改版、简历改版、事实改版或失权、来源暂停或过期、删除资料、变更模型或撤回授权后，旧结果会立即失效并隐藏内容，只提供重跑。</small></p>
+  </section>
+
+  <section class="panel">
+    <div class="heading"><div><h2>明确要求／硬条件</h2><p>仅当 JD 明确要求时列在此处；推断不会自动成为硬条件。</p></div><span class="badge">{{ hard_items|length }} 项</span></div>
+    {% for row in hard_items %}
+      {% include "matching/_item.html" with row=row kind_choices=kind_choices csrf_token=csrf_token only %}
+    {% empty %}<p>没有识别出明确的硬条件。</p>{% endfor %}
+  </section>
+
+  <section class="panel">
+    <div class="heading"><div><h2>加分项</h2><p>加分项不会被系统升格为硬条件。</p></div><span class="badge">{{ bonus_items|length }} 项</span></div>
+    {% for row in bonus_items %}
+      {% include "matching/_item.html" with row=row kind_choices=kind_choices csrf_token=csrf_token only %}
+    {% empty %}<p>没有识别出明确的加分项。</p>{% endfor %}
+  </section>
+
+  <section class="panel">
+    <div class="heading"><div><h2>系统推断（独立标注）</h2><p>以下内容是待核对的推断，不是 JD 明示要求；可手动纠正，系统不会自动升格为硬条件。</p></div><span class="badge">{{ inferred_items|length }} 项</span></div>
+    {% for row in inferred_items %}
+      {% include "matching/_item.html" with row=row kind_choices=kind_choices csrf_token=csrf_token only %}
+    {% empty %}<p>没有额外的系统推断。</p>{% endfor %}
+  </section>
+
+  <section class="panel risk-grid">
+    <div>
+      <h2>风险</h2>
+      <ul>{% for risk in risks %}<li>{{ risk }}</li>{% empty %}<li>暂无额外风险项。</li>{% endfor %}</ul>
+    </div>
+    <div>
+      <h2>下一步</h2>
+      <ul>{% for step in next_steps %}<li>{{ step }}</li>{% empty %}<li>核对信息不足项与追问后再决定是否进入改写审阅。</li>{% endfor %}</ul>
+    </div>
+  </section>
+
+  <section class="panel" id="questions">
+    <div class="heading">
+      <div><h2>贡献追问</h2><p>回答先保存为待确认事实草稿，确认并选用后才进入下一次分析；跳过不代表否认。</p></div>
+      {% if questions %}
+        <form method="post">{% csrf_token %}<button class="secondary" name="action" value="skip_all">全部跳过</button></form>
+      {% endif %}
+    </div>
+    {% for row in questions %}
+      <article class="question-card">
+        <div class="heading">
+          <div><strong>对应要求：{{ row.question.item.requirement }}</strong></div>
+          <span class="badge">{{ row.question.get_status_display }}</span>
+        </div>
+        <p>{{ row.question.question }}</p>
+        <small>为什么问：{{ row.question.why }}</small>
+        {% if row.answer %}
+          <div class="answer-box">
+            <p><strong>已保存回答：</strong>{{ row.answer.answer }}</p>
+            {% if row.fact_state.fact %}
+              <small>事实 #{{ row.fact_state.fact.pk }}{% if row.fact_state.current %} · 当前版本 #{{ row.fact_state.current.pk }}{% endif %} · <a href="{% url 'facts:detail' row.fact_state.fact.pk %}">核对事实版本</a></small>
+              {% if not row.fact_state.confirmed %}
+                <p><span class="badge">待确认草稿：不会用于任何分析结论</span></p>
+                {% if row.fact_state.current %}
+                  <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="confirm_answer">
+                    <input type="hidden" name="question_id" value="{{ row.question.pk }}">
+                    <input type="hidden" name="version" value="{{ row.fact_state.current.pk }}">
+                    <button>确认成为新事实</button>
+                  </form>
+                {% endif %}
+              {% elif row.fact_state.selected %}
+                <p><span class="badge verified">已确认并已选用到当前岗位/简历</span></p>
+              {% else %}
+                <p><span class="badge verified">已确认，尚未选用到当前岗位</span></p>
+                <form method="post">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="select_answer">
+                  <input type="hidden" name="question_id" value="{{ row.question.pk }}">
+                  <button>选用到当前岗位</button>
+                </form>
+                <small>选用后会改变绑定事实集合，旧结果立即失效，下一次分析需重新授权。</small>
+              {% endif %}
+            {% else %}
+              <p><span class="badge">草稿已删除，不会用于分析</span></p>
+            {% endif %}
+          </div>
+        {% else %}
+          <form method="post" class="answer-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="answer">
+            <input type="hidden" name="question_id" value="{{ row.question.pk }}">
+            {{ row.form.as_div }}
+            <div class="actions"><button>保存为待确认草稿</button></div>
+          </form>
+          {% if row.question.status != "skipped" %}
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="skip_question">
+              <input type="hidden" name="question_id" value="{{ row.question.pk }}">
+              <button class="subtle secondary">跳过此题</button>
+            </form>
+          {% endif %}
+        {% endif %}
+      </article>
+    {% empty %}
+      <p>当前没有需要追问的缺口。</p>
+    {% endfor %}
+  </section>
+
+  <section class="panel">
+    <div class="actions">
+      <form method="post" action="{% url 'matching:index' %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="revoke">
+        <button class="secondary subtle">撤回岗位匹配授权</button>
+      </form>
+      <a href="{% url 'matching:index' %}">重新选择版本</a>
+      <a href="{% url 'facts:index' %}">个人档案</a>
+    </div>
+    <small>撤回授权后旧结果立即失效；这不会删除本地材料，也无法追回已发送内容。本 M4 报告不生成改写提案、审批或投递。</small>
+  </section>
+{% endif %}
+{% endblock %}

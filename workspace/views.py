@@ -116,10 +116,14 @@ def detail(request, kind, pk, number=None):
     model = Resume if kind == "resume" else Job
     record = get_object_or_404(model, user=request.user, pk=pk)
     status = None
+    can_match = False
     if kind == "job" and record.source:
         if not allowed(record.source, "display", "store"):
             raise Http404
         status = freshness(record)
+        can_match = status == "已核验" and allowed(record.source, "analysis")
+    elif kind == "job":
+        can_match = True
     versions = record.versions.all()
     version = get_object_or_404(versions, number=number) if number is not None else versions.first()
     intent = current(request.user.pk) if status else None
@@ -127,6 +131,7 @@ def detail(request, kind, pk, number=None):
         "kind": kind, "record": record, "version": version,
         "source_status": status,
         "source_permission": permission_for(record.source) if status else None,
+        "can_match": can_match,
         "condition_result": evaluate(intent.conditions, version.metadata) if intent else None,
         "intent": intent,
         "numbers": versions.values_list("number", flat=True),
