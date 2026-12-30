@@ -1,0 +1,150 @@
+<article class="rewrite-proposal status-{{ row.proposal.status }}" id="proposal-{{ row.proposal.pk }}">
+  <div class="heading">
+    <div>
+      <strong>第 {{ row.proposal.position }} 项</strong>
+      <span class="badge">{{ row.proposal.get_kind_display }}</span>
+      <span class="badge rewrite-status">{{ row.proposal.get_status_display }}</span>
+      {% if current and current.pk == row.proposal.pk %}<span class="badge current-badge">当前处理</span>{% endif %}
+    </div>
+    <small>保存草稿版本：第 {{ draft.body_version }} 版</small>
+  </div>
+
+  {% if row.proposal.status == "needs_review" %}
+    <div role="alert" class="notice error">待复核：{{ row.proposal.affected_reason|default:"依赖已变化，不能继续使用旧依据接受或编辑接受。" }}</div>
+  {% endif %}
+
+  {% if row.proposal.kind == "add" %}
+    <h3>新增位置</h3>
+    <p>{% if row.proposal.placement == "end" %}草稿末尾{% elif row.proposal.placement == "before" %}段落 {{ row.proposal.anchor_block_id }} 之前{% else %}段落 {{ row.proposal.anchor_block_id }} 之后{% endif %}</p>
+    <h3>新增内容</h3>
+    <div class="quote">{{ row.proposal.suggested_text }}</div>
+    <h3>插入前后顺序</h3>
+    <p class="order-line">{{ row.proposal.order_before|join:" → " }}</p>
+    <p class="order-line">{{ row.proposal.order_after|join:" → " }}（new 表示新增段落）</p>
+  {% elif row.proposal.kind == "modify" %}
+    <h3>操作前原文（段落 {{ row.proposal.target_block_id }}）</h3>
+    <div class="quote">{{ row.proposal.original_text }}</div>
+    <h3>建议文本</h3>
+    <div class="quote suggested">{{ row.proposal.suggested_text }}</div>
+  {% elif row.proposal.kind == "delete" %}
+    <h3>整段删除（段落 {{ row.proposal.target_block_id }}）</h3>
+    <div class="quote deleted">{{ row.proposal.original_text }}</div>
+  {% elif row.proposal.kind == "reorder" %}
+    <h3>排序前顺序</h3>
+    <p class="order-line">{{ row.proposal.order_before|join:" → " }}</p>
+    <h3>排序后顺序</h3>
+    <p class="order-line">{{ row.proposal.order_after|join:" → " }}</p>
+  {% endif %}
+
+  <h3>修改理由</h3>
+  <p>{{ row.proposal.reason }}</p>
+
+  <div class="evidence-list">
+    <h3>JD 依据</h3>
+    {% if row.proposal.source_requirement %}<p><strong>对应要求：</strong>{{ row.proposal.source_requirement }}</p>{% endif %}
+    <div class="quote">{{ row.proposal.jd_quote }}</div>
+    <small>绑定 JD 版本 #{{ row.proposal.jd_version_id }}{% if row.proposal.matching_item_id %} · 来源匹配条目 #{{ row.proposal.matching_item_id }}{% endif %}</small>
+  </div>
+
+  <div class="evidence-list">
+    <h3>已确认事实依据</h3>
+    {% for item in row.evidence %}
+      <div class="evidence-card">
+        <p>
+          <strong>事实 #{{ item.evidence.fact_id }} · 版本 #{{ item.evidence.fact_version_pk }}</strong>
+          <span class="badge">{{ item.category_label }}</span>
+        </p>
+        <div class="quote">{{ item.evidence.quote }}</div>
+        <small>
+          来源：{{ item.evidence.source_kind }} · 来源简历版本 #{{ item.evidence.source_resume_version_id }}
+          {% if item.evidence.source_line %} · 原句行号 {{ item.evidence.source_line }}{% else %} · 用户补充/拆分{% endif %}
+          {% if item.evidence.fact_version_id %} · <a href="{% url 'facts:detail' item.evidence.fact_id %}">核对事实版本</a>{% endif %}
+        </small>
+      </div>
+    {% empty %}
+      <p><small>未引用事实依据（排序、整段删除或纯表达调整不虚构事实依据）。</small></p>
+    {% endfor %}
+  </div>
+
+  {% if row.decisions %}
+    <details class="decision-history">
+      <summary>决定与操作记录（{{ row.decisions|length }}）</summary>
+      <ol>
+        {% for decision in row.decisions %}
+          <li>
+            {{ decision.created_at|date:"Y-m-d H:i:s" }} · {{ decision.get_action_display }} ·
+            {{ decision.previous_status }} → {{ decision.new_status }} ·
+            草稿第 {{ decision.draft_version_before }} → {{ decision.draft_version_after }} 版
+            {% if decision.edited %}<div><small>编辑后实际应用：{{ decision.submitted_text }}</small></div>{% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    </details>
+  {% endif %}
+
+  <div class="actions rewrite-actions">
+    {% if row.can_accept %}
+      <form method="post" class="inline-action">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="proposal">
+        <input type="hidden" name="operation" value="accept">
+        <input type="hidden" name="proposal_id" value="{{ row.proposal.pk }}">
+        <input type="hidden" name="request_token" value="{{ row.accept_token }}">
+        <input type="hidden" name="draft_version" value="{{ draft.body_version }}">
+        <button>接受</button>
+      </form>
+    {% endif %}
+    {% if row.can_reject %}
+      <form method="post" class="inline-action">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="proposal">
+        <input type="hidden" name="operation" value="reject">
+        <input type="hidden" name="proposal_id" value="{{ row.proposal.pk }}">
+        <input type="hidden" name="request_token" value="{{ row.reject_token }}">
+        <input type="hidden" name="draft_version" value="{{ draft.body_version }}">
+        <button class="secondary">拒绝</button>
+      </form>
+    {% endif %}
+    {% if row.can_undo_accept %}
+      <form method="post" class="inline-action">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="proposal">
+        <input type="hidden" name="operation" value="undo_accept">
+        <input type="hidden" name="proposal_id" value="{{ row.proposal.pk }}">
+        <input type="hidden" name="request_token" value="{{ row.undo_accept_token }}">
+        <input type="hidden" name="draft_version" value="{{ draft.body_version }}">
+        <button class="secondary">撤销接受</button>
+      </form>
+    {% endif %}
+    {% if row.can_undo_reject %}
+      <form method="post" class="inline-action">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="proposal">
+        <input type="hidden" name="operation" value="undo_reject">
+        <input type="hidden" name="proposal_id" value="{{ row.proposal.pk }}">
+        <input type="hidden" name="request_token" value="{{ row.undo_reject_token }}">
+        <input type="hidden" name="draft_version" value="{{ draft.body_version }}">
+        <button class="secondary">撤销拒绝</button>
+      </form>
+    {% endif %}
+  </div>
+
+  {% if row.can_accept and row.proposal.kind != "delete" and row.proposal.kind != "reorder" %}
+    <details class="edit-box">
+      <summary>编辑后接受（未保存输入）</summary>
+      <form method="post" class="proposal-edit">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="proposal">
+        <input type="hidden" name="operation" value="edit_accept">
+        <input type="hidden" name="proposal_id" value="{{ row.proposal.pk }}">
+        <input type="hidden" name="request_token" value="{{ row.edit_token }}">
+        <input type="hidden" name="draft_version" value="{{ draft.body_version }}">
+        <label for="edit-{{ row.proposal.pk }}">编辑后的建议文本（未保存，提交前不会写入正文）</label>
+        <textarea id="edit-{{ row.proposal.pk }}" name="edited_text" rows="4">{{ row.proposal.suggested_text }}</textarea>
+        <p class="dirty-note" hidden>有未保存编辑：上方已保存草稿不会改变；点击“编辑后接受”后仍须通过同一事实与版本校验。</p>
+        <small>当前已保存草稿：第 {{ draft.body_version }} 版。手工引入的新数字、工具或职责会被拦截，需先补充并确认事实。</small>
+        <div class="actions"><button>编辑后接受</button></div>
+      </form>
+    </details>
+  {% endif %}
+</article>

@@ -1,0 +1,271 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{% if invalid %}工作台已失效{% else %}{{ job.title }} · 按岗改写{% endif %}{% endblock %}
+{% block content %}
+<script defer src="{% static 'rewriting.js' %}"></script>
+<div class="rewrite-breadcrumb">
+  <a href="{% url 'rewriting:index' %}">← 按岗改写</a>
+  <a href="{% url 'rewriting:job' run.job_id %}">岗位工作台</a>
+  {% if matching_report_url %}<a href="{{ matching_report_url }}">有效匹配报告 #{{ run.pk }}</a>{% endif %}
+</div>
+
+{% if invalid %}
+  <section class="panel">
+    <div class="heading">
+      <div>
+        <h1>改写工作台已失效</h1>
+        <p>绑定：岗位 #{{ run.job_id }} / JD 版本 #{{ run.jd_version_id }} / 基线简历 #{{ run.resume_version_id }}</p>
+      </div>
+      <span class="badge">不展示旧结果</span>
+    </div>
+    <div role="alert" class="notice error">{{ invalid_message }}</div>
+    <p>旧正文、提案、决定与审批不会通过此链接继续展示或应用。</p>
+    <div class="actions">
+      <a class="button" href="{{ matching_entry_url }}">回到岗位匹配核对并重跑</a>
+      <a href="{% url 'rewriting:index' %}">返回按岗改写入口</a>
+    </div>
+  </section>
+{% else %}
+  <section class="panel">
+    <div class="heading">
+      <div>
+        <h1>{{ job.title }}</h1>
+        <p>{{ job.company }} · 匹配运行 #{{ run.pk }}</p>
+        {% if job.source_type == "manual" %}
+          <span class="badge">用户提供／外部未核验</span>
+        {% else %}
+          <span class="badge">{{ job.source }} · {{ job.status }} · {{ job.permission }}</span>
+        {% endif %}
+        {% if draft.state == "needs_review" %}<span class="badge">有提案待复核</span>{% endif %}
+      </div>
+      <a class="button secondary" href="{{ job_workbench_url }}">岗位工作台</a>
+    </div>
+
+    {% if not match_state.valid %}
+      <div role="alert" class="notice error">
+        当前 M4 报告因事实/绑定变化已失效，不能继续生成新提案。已保存草稿和未受影响提案仍保留；受影响提案已单独标为待复核。重新生成前请先回到岗位匹配重跑报告。
+      </div>
+    {% endif %}
+
+    <div class="rewrite-summary">
+      <div>
+        <span class="summary-label">目标岗位与 JD</span>
+        <strong>岗位 #{{ draft.job_id }} · JD 版本 #{{ draft.jd_version_id }}</strong>
+      </div>
+      <div>
+        <span class="summary-label">基线简历</span>
+        <strong>{% if resume_version %}{{ resume_version.record.title }} · 第 {{ resume_version.number }} 版{% else %}#{{ draft.resume_version_id }}{% endif %}</strong>
+      </div>
+      <div>
+        <span class="summary-label">本次事实版本</span>
+        <strong>{% for fact in draft.fact_version_ids %}#{{ fact }} {% empty %}未选用{% endfor %}</strong>
+      </div>
+      <div>
+        <span class="summary-label">处理进度</span>
+        <strong>{% if current %}正在处理第 {{ current.position }} 项{% else %}全部已处理{% endif %} · 还有 {{ counts.unprocessed }} 项未处理</strong>
+        <small>已接受 {{ counts.accepted }} · 已拒绝 {{ counts.rejected }} · 待复核 {{ counts.needs_review }}</small>
+      </div>
+      <div>
+        <span class="summary-label">当前已保存</span>
+        <strong>按岗草稿第 {{ draft.body_version }} 版</strong>
+        <small>未保存编辑不会自动写入；刷新后回到最近保存内容。</small>
+      </div>
+      <div>
+        <span class="summary-label">下一步</span>
+        <strong>{{ next_step }}</strong>
+        <small>M5 只完成逐项审核与草稿；终审/导出由后续 M6 接入。</small>
+      </div>
+    </div>
+
+    <details class="source-details">
+      <summary>查看目标 JD 与基线简历原文（本地查看，不因展开而发送）</summary>
+      <h3>目标 JD 原文（JD 版本 #{{ draft.jd_version_id }}）</h3>
+      <div class="body">{{ job_text_preview }}</div>
+      <h3>基线简历原文（简历版本 #{{ draft.resume_version_id }}）</h3>
+      <div class="body">{{ baseline_preview }}</div>
+    </details>
+  </section>
+
+  <section class="panel" id="authorization">
+    <div class="heading">
+      <div>
+        <h2>本次使用范围与“改写建议”独立授权</h2>
+        <p>M4 的岗位分析授权不会自动用于改写。用途、接收方、字段范围或任一版本变化都必须重新授权。</p>
+      </div>
+      {% if state.granted %}<span class="badge verified">本次改写用途已授权</span>{% else %}<span class="badge">尚未授权改写用途</span>{% endif %}
+    </div>
+
+    {% if state.config %}
+      <dl class="binding">
+        <dt>模型接收方</dt>
+        <dd>{{ state.config.base_url }} · {{ state.config.model }}</dd>
+        <dt>用途</dt>
+        <dd>岗位事实约束的简历改写提案（独立于岗位匹配分析）</dd>
+        <dt>发送字段范围</dt>
+        <dd><small>{{ state.field_scope }}</small></dd>
+        <dt>已选确认事实</dt>
+        <dd>
+          {% for fact in facts %}
+            <div class="fact-row">
+              <strong>事实 #{{ fact.fact_id }} · 版本 #{{ fact.fact_version_id }}</strong>
+              <span class="badge">{{ fact.category_label }}</span>
+              <div class="quote">{{ fact.text }}</div>
+              <small>来源 {{ fact.source }} · 来源简历版本 #{{ fact.resume_version_id }}{% if fact.line %} · 行号 {{ fact.line }}{% endif %}</small>
+            </div>
+          {% empty %}
+            本次未选用确认事实；仍可处理排序、删除或纯表达建议，但涉及新事实主张的提案不会被生成为可接受提案。
+          {% endfor %}
+        </dd>
+      </dl>
+    {% endif %}
+
+    {% if payload_preview %}
+      <details class="payload-preview">
+        <summary>查看将向模型发送的最小字段预览（与真实发送一致）</summary>
+        <pre>{{ payload_preview }}</pre>
+      </details>
+    {% endif %}
+
+    {% if state.payload_error %}
+      <div role="alert" class="notice error">{{ state.payload_error }}</div>
+      <div class="actions"><a class="button secondary" href="{{ matching_entry_url }}">回到岗位匹配核对并重跑</a></div>
+    {% elif state.payload %}
+      <div class="rewrite-consent-box">
+        <p><strong>仅针对本次范围授权：</strong>接收方 {{ state.config.base_url }} · {{ state.config.model }}；用途为生成待人工审核的简历改写提案；正文不会自动修改。</p>
+        <form method="post" class="rewrite-consent-form">
+          {% csrf_token %}
+          <input type="hidden" name="scope" value="{{ state.scope }}">
+          <input type="hidden" name="request_token" value="{{ generation_token }}">
+          <label class="consent">
+            <input type="checkbox" name="consent" value="on" {% if state.granted %}checked{% endif %}>
+            我已核对上述接收方、用途、字段范围、岗位/JD/简历/事实版本，并授权用于“改写建议”。
+          </label>
+          <div class="actions">
+            {% if state.granted %}
+              <button name="action" value="generate">生成待审提案</button>
+              <button class="secondary" name="action" value="authorize">更新本次授权</button>
+            {% else %}
+              <button name="action" value="generate">授权并生成待审提案</button>
+              <button class="secondary" name="action" value="authorize">仅确认本次改写授权</button>
+            {% endif %}
+          </div>
+        </form>
+        {% if state.has_active_consent %}
+          <form method="post" class="revoke-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="revoke">
+            <input type="hidden" name="request_token" value="{{ revoke_token }}">
+            <button class="secondary subtle">撤回本次改写授权</button>
+          </form>
+        {% endif %}
+        <small>已有提案的逐项审核不发送新内容；接受后草稿发生变化，再次生成需按新范围重新授权。生成结果只是待核验提案，不会直接改正文。模型失败、超时、结构非法或授权缺失都不会被当作“无需修改”。</small>
+      </div>
+    {% endif %}
+  </section>
+
+  {% if latest_generation %}
+    <section class="panel generation-status">
+      <div class="heading">
+        <div>
+          <h2>最近一次改写生成 #{{ latest_generation.pk }}</h2>
+          <p>{{ latest_generation.get_status_display }}{% if latest_generation.outcome %} · {{ latest_generation.get_outcome_display }}{% endif %} · {{ latest_generation.created_at|date:"Y-m-d H:i:s" }}</p>
+        </div>
+        <span class="badge">{{ latest_generation.provider }} · {{ latest_generation.prompt_version }}</span>
+      </div>
+      {% if latest_generation.status == "succeeded" and latest_generation.outcome == "no_changes" %}
+        {% if content_locked %}
+          <div class="notice">本次生成结论已随授权撤回而隐藏；重新授权后可重新核对。</div>
+        {% else %}
+          <div class="notice">分析成功且确实无需修改：{{ latest_generation.no_changes_reason }}</div>
+        {% endif %}
+      {% elif latest_generation.status == "failed" or latest_generation.status == "needs_rerun" %}
+        <div role="alert" class="notice error">{{ latest_generation.error_message }} 上次有效草稿与已保存结果未被覆盖。</div>
+      {% elif latest_generation.outcome == "needs_check" %}
+        {% if content_locked %}
+          <p>本次生成结果已随授权撤回而隐藏。</p>
+        {% else %}
+          <p>分析成功，但有断言缺少所选事实支持，仅列为“需要核对／补充”，不生成可接受提案，也不计入必须处理的修改。</p>
+        {% endif %}
+      {% elif latest_generation.outcome == "proposals" %}
+        {% if content_locked %}
+          <p>本次提案内容已随授权撤回而隐藏。</p>
+        {% else %}
+          <p>分析成功，已生成待审提案；正文仅在逐项接受或编辑后接受时才改变。</p>
+        {% endif %}
+      {% endif %}
+    </section>
+  {% endif %}
+
+  {% if content_locked %}
+    <section class="panel">
+      <h2>旧提案与草稿正文暂不展示</h2>
+      <div role="alert" class="notice error">“改写建议”用途授权已撤回。旧提案、按岗草稿正文与生成结论不会通过此链接展示或应用；重新核对并授权后可继续操作。已保存数据未被删除。</div>
+      <div class="actions"><a class="button secondary" href="#authorization">回到授权区重新核对</a></div>
+    </section>
+  {% else %}
+    <section class="panel" id="draft">
+      <div class="heading">
+        <div>
+          <h2>当前按岗草稿</h2>
+          <p>已保存内容 · 第 {{ draft.body_version }} 版 · 绑定岗位 #{{ draft.job_id }} / JD 版本 #{{ draft.jd_version_id }} / 基线简历版本 #{{ draft.resume_version_id }}</p>
+        </div>
+        <span class="badge">保存内容</span>
+      </div>
+      <div class="body rewrite-body">{{ draft.body_text }}</div>
+      <small>下方“编辑后接受”中的输入是未保存编辑，只有提交并通过同一事实/版本校验后才会改变这里。</small>
+    </section>
+
+    <section class="panel" id="proposals">
+      <div class="heading">
+        <div>
+          <h2>逐项提案</h2>
+          <p>原始提案、依据与决定记录均保留；接受/编辑后接受才改草稿，拒绝不改正文，撤销只撤回对应操作。</p>
+        </div>
+        <span class="badge">{{ counts.unprocessed }} 项未处理 / 共 {{ counts.total }} 项</span>
+      </div>
+      {% for row in rows %}
+        {% include "rewriting/_proposal.html" with row=row draft=draft current=current csrf_token=csrf_token only %}
+      {% empty %}
+        {% if not latest_generation %}
+          <p>尚未生成提案。请在上方核对范围并授权改写建议。</p>
+        {% elif latest_generation.status == "succeeded" and latest_generation.outcome == "no_changes" %}
+          <div class="notice">本次分析成功且确实无需修改：{{ latest_generation.no_changes_reason }}</div>
+        {% elif latest_generation.status == "succeeded" and latest_generation.outcome == "needs_check" %}
+          <p>本次分析没有可接受提案，只有需要核对／补充的提示；不能据此判定“确实无需修改”。</p>
+        {% elif latest_generation.status == "failed" or latest_generation.status == "needs_rerun" %}
+          <p>本次生成未产生可保存提案；上次有效内容保持不变。可重新核对授权后重试。</p>
+        {% endif %}
+      {% endfor %}
+    </section>
+
+    {% if hints %}
+      <section class="panel" id="hints">
+        <div class="heading">
+          <div>
+            <h2>需要核对／补充</h2>
+            <p>这些断言缺少所选已确认事实支持，不生成可接受提案，也不计入必须处理的修改。</p>
+          </div>
+          <span class="badge">{{ hints|length }} 条</span>
+        </div>
+        {% for hint in hints %}
+          <article class="rewrite-hint">
+            <p>{{ hint.message }}</p>
+            {% if hint.jd_quote %}<div class="quote">{{ hint.jd_quote }}</div>{% endif %}
+            {% if hint.missing %}<small>未获支持：{{ hint.missing|join:"；" }}</small>{% endif %}
+          </article>
+        {% endfor %}
+      </section>
+    {% endif %}
+  {% endif %}
+
+  <section class="panel">
+    <div class="actions">
+      <a href="{{ job_workbench_url }}">岗位工作台</a>
+      {% if matching_report_url %}<a href="{{ matching_report_url }}">查看有效匹配报告</a>{% endif %}
+      <a href="{% url 'facts:index' %}">个人档案</a>
+      <a href="{% url 'rewriting:index' %}">按岗改写列表</a>
+    </div>
+    <small>M5 不提供最终确认/导出界面或 PDF；审批绑定与失效服务已为 M6 预留。撤回授权与删除资料分别处理；已发送内容无法追回。</small>
+  </section>
+{% endif %}
+{% endblock %}

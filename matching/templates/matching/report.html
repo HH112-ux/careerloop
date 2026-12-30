@@ -64,6 +64,10 @@
       <dd><small>接收方 {{ run.recipient }} · Provider {{ run.provider }} · 模板 {{ run.prompt_version }} · 完成于 {{ run.finished_at|date:"Y-m-d H:i:s" }}（北京时间）</small></dd>
     </dl>
     <p><small>本结果绑定上述具体版本。JD 改版、简历改版、事实改版或失权、来源暂停或过期、删除资料、变更模型或撤回授权后，旧结果会立即失效并隐藏内容，只提供重跑。</small></p>
+    <div class="actions">
+      <a class="button" href="{% url 'rewriting:workbench' run.pk %}">进入按岗改写工作台 →</a>
+      <small>改写用途需在工作台单独授权；M4 分析授权不会自动复用。</small>
+    </div>
   </section>
 
   <section class="panel">

@@ -1,0 +1,291 @@
+import django.db.models.deletion
+import django.utils.timezone
+from django.conf import settings
+from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+
+    initial = True
+
+    dependencies = [
+        ('facts', '0001_initial'),
+        ('matching', '0001_initial'),
+        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
+    ]
+
+    operations = [
+        migrations.CreateModel(
+            name='RewriteConsent',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('job_id', models.PositiveBigIntegerField()),
+                ('jd_version_id', models.PositiveBigIntegerField()),
+                ('resume_version_id', models.PositiveBigIntegerField()),
+                ('fact_version_ids', models.JSONField(default=list)),
+                ('selection_hash', models.CharField(max_length=64)),
+                ('scope', models.CharField(max_length=64)),
+                ('base_url', models.CharField(max_length=500)),
+                ('model_name', models.CharField(max_length=160)),
+                ('purpose', models.CharField(max_length=80)),
+                ('field_scope', models.TextField()),
+                ('granted_at', models.DateTimeField(default=django.utils.timezone.now)),
+                ('revoked_at', models.DateTimeField(blank=True, null=True)),
+                ('match_run', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='rewrite_consents', to='matching.matchrun')),
+                ('user', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='rewrite_consents', to=settings.AUTH_USER_MODEL)),
+            ],
+        ),
+        migrations.CreateModel(
+            name='RewriteDraft',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('job_id', models.PositiveBigIntegerField()),
+                ('jd_version_id', models.PositiveBigIntegerField()),
+                ('resume_version_id', models.PositiveBigIntegerField()),
+                ('fact_version_ids', models.JSONField(default=list)),
+                ('selection_hash', models.CharField(max_length=64)),
+                ('baseline_text', models.TextField()),
+                ('blocks', models.JSONField(default=list)),
+                ('body_text', models.TextField()),
+                ('body_version', models.PositiveIntegerField(default=1)),
+                ('body_hash', models.CharField(max_length=64)),
+                ('order_hash', models.CharField(max_length=64)),
+                ('content_hash', models.CharField(max_length=64)),
+                ('state', models.CharField(choices=[('active', '可审核'), ('needs_review', '待复核')], default='active', max_length=20)),
+                ('created_at', models.DateTimeField(auto_now_add=True)),
+                ('updated_at', models.DateTimeField(auto_now=True)),
+                ('source_run', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='rewrite_drafts', to='matching.matchrun')),
+                ('user', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='rewrite_drafts', to=settings.AUTH_USER_MODEL)),
+            ],
+            options={
+                'ordering': ['-updated_at', '-pk'],
+            },
+        ),
+        migrations.CreateModel(
+            name='RewriteApproval',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('body_version', models.PositiveIntegerField()),
+                ('body_hash', models.CharField(max_length=64)),
+                ('order_hash', models.CharField(max_length=64)),
+                ('content_hash', models.CharField(max_length=64)),
+                ('jd_version_id', models.PositiveBigIntegerField()),
+                ('jd_hash', models.CharField(max_length=64)),
+                ('fact_version_ids', models.JSONField(default=list)),
+                ('fact_fingerprints', models.JSONField(default=dict)),
+                ('status', models.CharField(choices=[('valid', '有效'), ('invalidated', '已失效')], default='valid', max_length=16)),
+                ('confirmed_at', models.DateTimeField(default=django.utils.timezone.now)),
+                ('invalidated_at', models.DateTimeField(blank=True, null=True)),
+                ('invalidation_reason', models.CharField(blank=True, max_length=80)),
+                ('created_at', models.DateTimeField(auto_now_add=True)),
+                ('user', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='rewrite_approvals', to=settings.AUTH_USER_MODEL)),
+                ('draft', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='approvals', to='rewriting.rewritedraft')),
+            ],
+            options={
+                'ordering': ['-created_at', '-pk'],
+            },
+        ),
+        migrations.CreateModel(
+            name='RewriteGeneration',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('request_token', models.CharField(blank=True, max_length=64)),
+                ('consent_scope', models.CharField(max_length=64)),
+                ('recipient', models.CharField(max_length=700)),
+                ('provider', models.CharField(default='openai-compatible', max_length=40)),
+                ('prompt_version', models.CharField(default='rewrite-v1', max_length=24)),
+                ('status', models.CharField(choices=[('processing', '处理中'), ('succeeded', '成功'), ('failed', '失败'), ('invalid', '已失效'), ('needs_rerun', '需重跑')], default='processing', max_length=20)),
+                ('outcome', models.CharField(blank=True, choices=[('proposals', '发现可审提案'), ('no_changes', '确实无需修改'), ('needs_check', '需核对或补充')], max_length=20)),
+                ('no_changes_reason', models.TextField(blank=True)),
+                ('error_code', models.CharField(blank=True, max_length=48)),
+                ('error_message', models.CharField(blank=True, max_length=240)),
+                ('proposal_count', models.PositiveSmallIntegerField(default=0)),
+                ('hint_count', models.PositiveSmallIntegerField(default=0)),
+                ('created_at', models.DateTimeField(auto_now_add=True)),
+                ('started_at', models.DateTimeField(auto_now_add=True)),
+                ('finished_at', models.DateTimeField(blank=True, null=True)),
+                ('consent', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='generations', to='rewriting.rewriteconsent')),
+                ('draft', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='generations', to='rewriting.rewritedraft')),
+                ('match_run', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='rewrite_generations', to='matching.matchrun')),
+                ('user', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='rewrite_generations', to=settings.AUTH_USER_MODEL)),
+            ],
+            options={
+                'ordering': ['-created_at', '-pk'],
+            },
+        ),
+        migrations.CreateModel(
+            name='RewriteHint',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('position', models.PositiveSmallIntegerField()),
+                ('message', models.TextField()),
+                ('jd_quote', models.TextField(blank=True)),
+                ('missing', models.JSONField(default=list)),
+                ('created_at', models.DateTimeField(auto_now_add=True)),
+                ('draft', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='hints', to='rewriting.rewritedraft')),
+                ('generation', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='hints', to='rewriting.rewritegeneration')),
+                ('user', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='rewrite_hints', to=settings.AUTH_USER_MODEL)),
+            ],
+            options={
+                'ordering': ['position', 'pk'],
+            },
+        ),
+        migrations.CreateModel(
+            name='RewriteProposal',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('position', models.PositiveIntegerField()),
+                ('kind', models.CharField(choices=[('add', '新增'), ('modify', '改写'), ('delete', '整段删除'), ('reorder', '排序')], max_length=12)),
+                ('status', models.CharField(choices=[('pending', '待处理'), ('accepted', '已接受'), ('rejected', '已拒绝'), ('needs_review', '待复核')], default='pending', max_length=16)),
+                ('target_block_id', models.CharField(blank=True, max_length=80)),
+                ('target_block_revision', models.PositiveIntegerField(blank=True, null=True)),
+                ('anchor_block_id', models.CharField(blank=True, max_length=80)),
+                ('placement', models.CharField(blank=True, max_length=10)),
+                ('original_text', models.TextField(blank=True)),
+                ('suggested_text', models.TextField(blank=True)),
+                ('order_before', models.JSONField(default=list)),
+                ('order_after', models.JSONField(default=list)),
+                ('reason', models.TextField()),
+                ('jd_quote', models.TextField()),
+                ('jd_version_id', models.PositiveBigIntegerField()),
+                ('source_requirement', models.TextField(blank=True)),
+                ('status_before_accept', models.CharField(blank=True, max_length=16)),
+                ('status_before_reject', models.CharField(blank=True, max_length=16)),
+                ('affected_reason', models.TextField(blank=True)),
+                ('created_at', models.DateTimeField(auto_now_add=True)),
+                ('updated_at', models.DateTimeField(auto_now=True)),
+                ('draft', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='proposals', to='rewriting.rewritedraft')),
+                ('generation', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='proposals', to='rewriting.rewritegeneration')),
+                ('matching_item', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='rewrite_proposals', to='matching.matchitem')),
+                ('user', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='rewrite_proposals', to=settings.AUTH_USER_MODEL)),
+            ],
+            options={
+                'ordering': ['position', 'pk'],
+            },
+        ),
+        migrations.CreateModel(
+            name='RewriteEvidence',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('position', models.PositiveSmallIntegerField()),
+                ('fact_id', models.PositiveBigIntegerField()),
+                ('fact_version_pk', models.PositiveBigIntegerField()),
+                ('fact_number', models.PositiveIntegerField()),
+                ('category', models.CharField(max_length=16)),
+                ('quote', models.TextField()),
+                ('source_kind', models.CharField(max_length=24)),
+                ('source_resume_version_id', models.PositiveBigIntegerField()),
+                ('source_line', models.PositiveIntegerField(blank=True, null=True)),
+                ('fact_version', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='rewrite_evidence', to='facts.factversion')),
+                ('proposal', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='evidence', to='rewriting.rewriteproposal')),
+            ],
+            options={
+                'ordering': ['position'],
+            },
+        ),
+        migrations.CreateModel(
+            name='RewriteEvent',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('kind', models.CharField(max_length=40)),
+                ('summary', models.TextField()),
+                ('detail', models.JSONField(default=dict)),
+                ('request_token', models.CharField(blank=True, max_length=64)),
+                ('created_at', models.DateTimeField(auto_now_add=True)),
+                ('draft', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='events', to='rewriting.rewritedraft')),
+                ('user', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='rewrite_events', to=settings.AUTH_USER_MODEL)),
+                ('proposal', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='events', to='rewriting.rewriteproposal')),
+            ],
+            options={
+                'ordering': ['created_at', 'pk'],
+            },
+        ),
+        migrations.CreateModel(
+            name='RewriteDecision',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('action', models.CharField(choices=[('accept', '接受'), ('edit_accept', '编辑后接受'), ('reject', '拒绝'), ('undo_reject', '撤销拒绝'), ('undo_accept', '撤销接受')], max_length=16)),
+                ('previous_status', models.CharField(max_length=16)),
+                ('new_status', models.CharField(max_length=16)),
+                ('edited', models.BooleanField(default=False)),
+                ('submitted_text', models.TextField(blank=True)),
+                ('effect', models.JSONField(default=dict)),
+                ('before_state', models.JSONField(default=dict)),
+                ('after_state', models.JSONField(default=dict)),
+                ('draft_version_before', models.PositiveIntegerField()),
+                ('draft_version_after', models.PositiveIntegerField()),
+                ('request_token', models.CharField(blank=True, max_length=64)),
+                ('created_at', models.DateTimeField(auto_now_add=True)),
+                ('user', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='rewrite_decisions', to=settings.AUTH_USER_MODEL)),
+                ('draft', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='decisions', to='rewriting.rewritedraft')),
+                ('proposal', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='decisions', to='rewriting.rewriteproposal')),
+            ],
+            options={
+                'ordering': ['created_at', 'pk'],
+            },
+        ),
+        migrations.AddIndex(
+            model_name='rewriteconsent',
+            index=models.Index(fields=['user', 'match_run', 'revoked_at'], name='rewrite_consent_run_idx'),
+        ),
+        migrations.AddConstraint(
+            model_name='rewriteconsent',
+            constraint=models.UniqueConstraint(fields=('user', 'match_run', 'selection_hash', 'scope'), name='unique_rewrite_consent'),
+        ),
+        migrations.AddIndex(
+            model_name='rewritedraft',
+            index=models.Index(fields=['user', 'job_id', 'jd_version_id'], name='rewrite_draft_job_idx'),
+        ),
+        migrations.AddConstraint(
+            model_name='rewritedraft',
+            constraint=models.UniqueConstraint(fields=('user', 'job_id', 'jd_version_id', 'resume_version_id', 'selection_hash'), name='unique_rewrite_draft_binding'),
+        ),
+        migrations.AddIndex(
+            model_name='rewriteapproval',
+            index=models.Index(fields=['user', 'draft', 'status'], name='rewrite_approval_state_idx'),
+        ),
+        migrations.AddIndex(
+            model_name='rewritegeneration',
+            index=models.Index(fields=['user', 'draft', 'created_at'], name='rewrite_generation_idx'),
+        ),
+        migrations.AddConstraint(
+            model_name='rewritegeneration',
+            constraint=models.UniqueConstraint(condition=models.Q(('request_token', ''), _negated=True), fields=('user', 'request_token'), name='unique_rewrite_generation_request'),
+        ),
+        migrations.AddConstraint(
+            model_name='rewritehint',
+            constraint=models.UniqueConstraint(fields=('draft', 'position'), name='rewrite_hint_position'),
+        ),
+        migrations.AddIndex(
+            model_name='rewriteproposal',
+            index=models.Index(fields=['user', 'draft', 'status'], name='rewrite_proposal_status_idx'),
+        ),
+        migrations.AddConstraint(
+            model_name='rewriteproposal',
+            constraint=models.UniqueConstraint(fields=('draft', 'position'), name='rewrite_proposal_position'),
+        ),
+        migrations.AddConstraint(
+            model_name='rewriteevidence',
+            constraint=models.UniqueConstraint(fields=('proposal', 'position'), name='rewrite_evidence_position'),
+        ),
+        migrations.AddConstraint(
+            model_name='rewriteevidence',
+            constraint=models.UniqueConstraint(fields=('proposal', 'fact_version_pk'), name='rewrite_evidence_fact_version'),
+        ),
+        migrations.AddIndex(
+            model_name='rewriteevent',
+            index=models.Index(fields=['user', 'draft', 'created_at'], name='rewrite_event_draft_idx'),
+        ),
+        migrations.AddIndex(
+            model_name='rewritedecision',
+            index=models.Index(fields=['user', 'draft', 'created_at'], name='rewrite_decision_draft_idx'),
+        ),
+        migrations.AddIndex(
+            model_name='rewritedecision',
+            index=models.Index(fields=['user', 'proposal', 'created_at'], name='rewrite_decision_prop_idx'),
+        ),
+        migrations.AddConstraint(
+            model_name='rewritedecision',
+            constraint=models.UniqueConstraint(condition=models.Q(('request_token', ''), _negated=True), fields=('user', 'request_token'), name='unique_rewrite_decision_request'),
+        ),
+    ]
