@@ -139,10 +139,10 @@ def revalidate_approvals(user, draft):
     return invalidated
 
 
-def approval_blockers(user, draft):
+def approval_blockers(user, draft, *, state=None):
     from .services import sync_draft
 
-    state = sync_draft(user, draft)
+    state = state or sync_draft(user, draft)
     blockers = []
     if not state.visible:
         blockers.append(state.reason)
@@ -179,13 +179,20 @@ def grant_approval(
     *,
     expected_body_version=None,
     expected_content_hash=None,
+    review=None,
 ):
     """M6 seam: bind final approval to exact body/order, JD and fact versions."""
-    from .services import sync_draft
-
     draft = get_object_or_404(RewriteDraft.objects.select_for_update(), user=user, pk=draft_id)
-    sync_draft(user, draft)
-    blockers = approval_blockers(user, draft)
+    if review:
+        from .final_review import inspect_review
+
+        fresh = inspect_review(user, draft)
+        if not fresh.visible or review.token != fresh.token:
+            raise ApprovalError("终审依据已变化，请重新核对。")
+        review = fresh
+        blockers = review.blockers
+    else:
+        blockers = approval_blockers(user, draft)
     if blockers:
         raise ApprovalError("当前版本不能确认：" + " ".join(blockers))
     draft.refresh_from_db()
@@ -197,7 +204,7 @@ def grant_approval(
     if not jd:
         raise ApprovalError("关联 JD 已改版或不可用。")
     selected = _selected_facts(user, draft)
-    fact_ids = approval_fact_ids(draft)
+    fact_ids = review.fact_ids if review else approval_fact_ids(draft)
     fingerprints = {}
     for fact_id in fact_ids:
         fact = selected.get(fact_id)
@@ -219,6 +226,8 @@ def grant_approval(
         jd_hash=_sha256(jd.text),
         fact_version_ids=fact_ids,
         fact_fingerprints=fingerprints,
+        final_hash=review.digest if review else "",
+        acknowledged_conflicts=bool(review and review.warnings),
         status=RewriteApproval.Status.VALID,
     )
 
@@ -228,6 +237,10 @@ def current_approval(user, draft):
 
     if draft.user_id != user.pk:
         raise Http404
+    if draft.approvals.filter(status=RewriteApproval.Status.VALID).exclude(final_hash="").exists():
+        from .final_review import inspect_review
+
+        return inspect_review(user, draft).approval
     sync_draft(user, draft)
     revalidate_approvals(user, draft)
     return RewriteApproval.objects.filter(

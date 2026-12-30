@@ -15,7 +15,7 @@ from matching.analysis import (
     sanitize_label,
 )
 
-from .blocks import block_ids, reordered_ids
+from .blocks import block_ids, normalize_newlines, reordered_ids
 
 PROMPT_VERSION = "rewrite-v1"
 MAX_PROPOSALS = 20
@@ -89,7 +89,7 @@ def numeric_tokens(text):
 def _generated_text(value, label, *, max_length=MAX_REASON_CHARS):
     if not isinstance(value, str) or "\x00" in value:
         _invalid("invalid_schema", f"模型结果中的 {label} 格式无效，未保存。")
-    value = value.strip()
+    value = normalize_newlines(value).strip()
     if not value:
         _invalid("missing_field", f"模型结果缺少 {label}，未保存。")
     if len(value) > max_length:
@@ -233,7 +233,7 @@ def build_rewrite_messages(payload):
 
 
 def _normalize_for_claims(text):
-    return unicodedata.normalize("NFKC", str(text)).casefold().replace("\x00", "")
+    return unicodedata.normalize("NFKC", normalize_newlines(text)).casefold().replace("\x00", "")
 
 
 def _cjk_bigrams(text):

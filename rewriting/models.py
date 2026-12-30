@@ -327,6 +327,9 @@ class RewriteApproval(models.Model):
     fact_fingerprints = models.JSONField(default=dict)
     status = models.CharField(max_length=16, choices=Status.choices,
                               default=Status.VALID)
+    # M5 service approvals lack an explicit final review and can never be exported.
+    final_hash = models.CharField(max_length=64, blank=True)
+    acknowledged_conflicts = models.BooleanField(default=False)
     confirmed_at = models.DateTimeField(default=timezone.now)
     invalidated_at = models.DateTimeField(null=True, blank=True)
     invalidation_reason = models.CharField(max_length=80, blank=True)
