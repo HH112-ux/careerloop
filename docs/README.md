@@ -9,6 +9,7 @@
 |[02-feasibility-pdf.md](02-feasibility-pdf.md)|PDF 可行性|历史调研稿|2026-12-29|PDF 导入、文本提取和中文导出需按边界核对。|
 |[03-feasibility-version-and-retention.md](03-feasibility-version-and-retention.md)|版本与留存可行性|历史调研稿|2026-12-29|审批绑定、删除传播和备份清理需生产验证。|
 |[04-tech-stack-comparison.md](04-tech-stack-comparison.md)|技术栈候选对比|完整候选对比稿|2026-12-29|比较 Django/Python 与 Node/React 两案及成本。|
-|[05-tech-stack-and-architecture.md](05-tech-stack-and-architecture.md)|首版技术选型与架构|技术选型已批准，J1 为规划|2026-12-29（选型）|沿用 Django、PostgreSQL 与 BYO 模型，描述 J1 定时增量与来源适配。|
-|[06-development-roadmap.md](06-development-roadmap.md)|全项目开发路线图|M2／M3 并行和 M4 汇合已确认，实施细节为建议|未排期|映射工程 M1–M8 与 PRD 模块，覆盖并行开发契约、独立验收、集成顺序及发布门槛。|
-|[07-job-discovery.md](07-job-discovery.md)|自动找岗与来源核验|M2 待审|2026-12-30|JobSearch 与国内实习僧/BOSS 的许可边界、运行方法、迁移契约、版本与币种规则及历史实测证据。|
+|[05-tech-stack-and-architecture.md](05-tech-stack-and-architecture.md)|首版技术选型与架构|技术选型已批准；M1–M3 合入主线，M4 已通过独立复验、进入阶段 PR|2026-12-30|沿用 Django、PostgreSQL 与 BYO 模型，描述 J1 来源适配及 M4 授权、匹配与失效边界。|
+|[06-development-roadmap.md](06-development-roadmap.md)|全项目开发路线图|M4 已通过独立复验并进入阶段 PR，M5–M8 规划|2026-12-30|映射工程 M1–M8 与 PRD 模块，记录 M4 实际实现、模拟验证与剩余验收。|
+|[07-job-discovery.md](07-job-discovery.md)|自动找岗与来源核验|M2 基础版已合入主线|2026-12-30|JobSearch 与国内实习僧/BOSS 的许可边界、运行方法、迁移契约、版本与币种规则及历史实测证据。|
+|[08-matching.md](08-matching.md)|M4 岗位匹配、证据追溯与贡献追问|已通过独立复验，进入阶段 PR|2026-12-30|M4 入口、输入绑定、授权、严格校验、失效重跑、追问闭环、渲染表单 CSRF 回归、测试证据与未验证边界。|
