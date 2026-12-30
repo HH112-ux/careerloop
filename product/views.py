@@ -149,6 +149,11 @@ def account_settings(request):
 
 
 @never_cache
+def privacy(request):
+    return render(request, "product/privacy.html", {"username": request.user.get_username()})
+
+
+@never_cache
 @sensitive_post_parameters()
 @require_http_methods(["GET", "POST"])
 def password_change(request):

@@ -26,7 +26,7 @@ REAL_MODULES = [
     {"label": "找岗 · 匹配", "description": "意向条件、三态筛选、证据报告与追问", "status": "真实可用"},
     {"label": "按岗改写", "description": "岗位草稿、逐项审核与版本记录", "status": "真实可用"},
     {"label": "终审 · 导出", "description": "按岗版本中心、终审绑定与单栏中文 PDF", "status": "真实可用"},
-    {"label": "留存 · 删除", "description": "90 天计时、提醒、影响说明与清理", "status": "演示适配器"},
+    {"label": "留存 · 删除", "description": "90 天计时、提醒、影响说明、清理与注销", "status": "真实可用"},
 ]
 
 
@@ -36,7 +36,7 @@ class RealWorkspaceProvider:
 
     def summary(self) -> WorkspaceSummary:
         resumes = list(
-            Resume.objects.filter(user=self.user)
+            Resume.objects.filter(user=self.user, erased=False)
             .prefetch_related("versions")[:4]
         )
         jobs = list(
@@ -44,7 +44,7 @@ class RealWorkspaceProvider:
             .prefetch_related("versions")[:4]
         )
         facts = list(current_versions(self.user).defer("fact__source__text")[:4])
-        resume_count = Resume.objects.filter(user=self.user).count()
+        resume_count = Resume.objects.filter(user=self.user, erased=False).count()
         job_count = visible_jobs(self.user).count()
         fact_count = current_versions(self.user).count()
         confirmed_count = current_versions(self.user).filter(confirmed_at__isnull=False).count()
@@ -154,12 +154,14 @@ class RealWorkspaceProvider:
             jobs=job_items,
             facts=fact_items,
             modules=REAL_MODULES,
-            boundary_note="当前页面只读取当前登录账户的真实数据。M6 按岗版本、终审与中文 PDF 由真实后端提供；M7 留存与删除仍为规划，仅在隔离演示中体验。",
+            boundary_note="当前页面只读取当前登录账户的真实数据。M1–M6 与 M7 留存、提醒、删除及账户注销均由真实后端提供；到期状态、删除影响与回执统一在「数据与隐私」核对和确认，不展示模拟数据或执行模拟删除。",
         )
 
     def account(self) -> AccountView:
-        resume_count = Resume.objects.filter(user=self.user).count()
-        resume_versions = ResumeVersion.objects.filter(record__user=self.user).count()
+        resume_count = Resume.objects.filter(user=self.user, erased=False).count()
+        resume_versions = ResumeVersion.objects.filter(
+            record__user=self.user, record__erased=False
+        ).count()
         job_count = visible_jobs(self.user).count()
         fact_count = current_versions(self.user).count()
         config = ModelConfig.objects.filter(user=self.user).first()
@@ -207,7 +209,7 @@ class RealWorkspaceProvider:
                 if config
                 else "尚未配置模型。可随时前往模型设置填写。"
             ),
-            deletion_note="自动留存、到期提醒和账户级清除属于工程 M7，真实后端尚未接入；当前不会显示或执行模拟删除。完整的删除影响确认与清理流程可在隔离演示中查看。",
+            deletion_note="自动留存、到期提醒、删除影响确认与账户注销统一在「数据与隐私」页面处理，直接读取真实留存状态与回执。",
             settings_url=reverse("settings"),
         )
 
@@ -301,7 +303,7 @@ class DemoWorkspaceProvider:
             consent_items=consent_views,
             model_configured=account["model"]["enabled"],
             model_note=f"{account['model']['base_url']} · {account['model']['model']}（演示端点）",
-            deletion_note="账户级删除在本演示中只清除当前浏览器会话里的虚构状态，不会接触真实账户。真实 M7 删除与备份清理仍需后端实现和部署验证。",
+            deletion_note="账户级删除在本演示中只清除当前浏览器会话里的虚构状态，不会接触真实账户。真实账户的留存、删除与注销请在登录后的「数据与隐私」页面处理。",
             settings_url=reverse("demo_account"),
             demo_account=True,
         )

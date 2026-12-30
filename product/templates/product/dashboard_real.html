@@ -6,7 +6,7 @@
     <p class="kicker">真实工作区</p>
     <h1>{{ task.headline }}</h1>
   </div>
-  <p class="page-note">这里只读取当前登录账户的真实数据。M6 终审与 PDF 导出已接入真实后端；M7 留存与删除仍为规划，可在隔离演示中预览。</p>
+  <p class="page-note">这里只读取当前登录账户的真实数据。M6 终审与 PDF 导出、M7 留存与删除均已接入真实后端，可前往「数据与隐私」查看到期状态、删除影响与回执。</p>
 </div>
 
 <section class="card task-card" aria-labelledby="real-task-title">
@@ -35,7 +35,7 @@
 <section class="card task-steps-section" aria-labelledby="real-steps-title">
   <div class="section-head-row">
     <h2 id="real-steps-title">全部步骤</h2>
-    <span class="small muted">第 1–6 步已接入真实后端；M7 留存与删除仍为规划，可在隔离演示中预览</span>
+    <span class="small muted">第 1–6 步与 M7 留存均已接入真实后端</span>
   </div>
   <ol class="task-step-list">
     {% for step in task.steps %}
@@ -106,7 +106,10 @@
 <section class="boundary-block" aria-labelledby="modules-title">
   <div class="section-head-row">
     <h2 id="modules-title">真实后端边界</h2>
-    <a class="small" href="{% url 'rewriting:versions' %}">打开按岗版本与终审 →</a>
+    <span class="cluster">
+      <a class="small" href="{% url 'rewriting:versions' %}">打开按岗版本与终审 →</a>
+      <a class="small" href="{% url 'privacy' %}">进入数据与隐私 →</a>
+    </span>
   </div>
   <p class="small muted">{{ task.boundary_note }}</p>
   <div class="table-wrap">

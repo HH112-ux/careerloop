@@ -73,6 +73,7 @@ def _real_nav(current):
             "items": [
                 _nav_item("模型与授权", reverse("settings"), "settings", current),
                 _nav_item("账户设置", reverse("account_settings"), "account_settings", current),
+                _nav_item("数据与隐私", reverse("privacy"), "privacy", current),
                 _nav_item("全流程演示", reverse("demo_dashboard"), "demo_dashboard", current),
             ],
         },
@@ -184,6 +185,7 @@ def _resolve_active(request, shell_mode):
         "settings": "settings",
         "account_settings": "account_settings",
         "password_change": "account_settings",
+        "privacy": "privacy",
     }
     return mapping.get(name, "")
 
