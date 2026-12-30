@@ -19,7 +19,7 @@ from .models import Fact, ParseConsent, Selection
 from .services import get_fact_snapshot, get_selected_facts
 
 
-def synthetic_pdf(pages=1, size=0, encrypted=False, blank=False):
+def synthetic_pdf(pages=1, size=0, encrypted=False, blank=False, *, text="SQL"):
     writer = PdfWriter()
     font = DictionaryObject({NameObject(key): NameObject(value) for key, value in
                              [("/Type", "/Font"), ("/Subtype", "/Type1"), ("/BaseFont", "/Helvetica")]})
@@ -28,7 +28,7 @@ def synthetic_pdf(pages=1, size=0, encrypted=False, blank=False):
         if not blank:
             page["/Resources"][NameObject("/Font")] = DictionaryObject({NameObject("/F1"): font})
             stream = DecodedStreamObject()
-            stream.set_data(b"BT /F1 12 Tf 10 200 Td (SQL) Tj ET")
+            stream.set_data(f"BT /F1 12 Tf 10 200 Td ({text}) Tj ET".encode("ascii"))
             page[NameObject("/Contents")] = writer._add_object(stream)
     if encrypted:
         writer.encrypt("synthetic")
