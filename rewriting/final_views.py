@@ -10,6 +10,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from retention.files import work_for
 from .approvals import ApprovalError, grant_approval
 from .blocks import normalize_newlines
 from .final_review import inspect_review, locked_draft
@@ -22,7 +23,7 @@ from .services import RewriteConflict, RewriteValidationError, edit_draft_text
 @require_GET
 def versions(request):
     groups = {}
-    for draft in RewriteDraft.objects.filter(user=request.user):
+    for draft in RewriteDraft.objects.filter(user=request.user, source_run__isnull=False):
         with transaction.atomic():
             row = inspect_review(request.user, locked_draft(request.user, draft.pk))
         group = groups.setdefault(draft.job_id, {"id": draft.job_id, "rows": []})
@@ -117,7 +118,8 @@ def download(request, pk, approval_id):
         if before:
             # No database locks during Chromium work. Only hand off the bytes
             # after re-reading all dependencies under fresh locks.
-            data = render_pdf(normalize_newlines(before.draft.body_text))
+            with work_for(request.user.pk, "draft", pk):
+                data = render_pdf(normalize_newlines(before.draft.body_text))
             with transaction.atomic():
                 after = checked_review()
                 if after and before.digest == after.digest:

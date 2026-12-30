@@ -7,6 +7,9 @@ from django.db import transaction
 from django.utils import timezone
 
 from facts.models import FactVersion
+from retention.lifecycle import lock_owner
+
+from .consent import AuthorizationChanged
 
 from .models import FollowUpQuestion, MatchEvidence, MatchItem, MatchRun
 
@@ -708,7 +711,10 @@ def validate_analysis(content, inputs, payload=None):
 
 @transaction.atomic
 def save_analysis(run, validated, inputs, *, verify=None):
-    locked = MatchRun.objects.select_for_update().get(pk=run.pk)
+    lock_owner(run.user_id)
+    locked = MatchRun.objects.select_for_update().filter(pk=run.pk).first()
+    if not locked:
+        raise AuthorizationChanged
     if locked.status != MatchRun.Status.PROCESSING:
         return locked
     if verify is not None:

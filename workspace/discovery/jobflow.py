@@ -9,10 +9,9 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
-from uuid import uuid4
+from retention.files import temporary_work
 from zoneinfo import ZoneInfo
 
-from django.conf import settings
 from django.utils import timezone
 
 SCRIPTS_DIR = Path(__file__).resolve().parent / "vendor" / "jobflow"
@@ -86,11 +85,11 @@ def run_collector(script, config, *, timeout=None):
     binary = _ego_browser()
     if not binary:
         raise JobFlowError("ego-browser is unavailable")
-    runs_root = settings.PRIVATE_DIR / "jobflow-runs"
-    runs_root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    runs_root.chmod(0o700)
-    run_dir = runs_root / f"{script}-{uuid4().hex}"
-    run_dir.mkdir(mode=0o700)
+    with temporary_work() as directory:
+        return _collect(binary, entry, prelude, config, timeout, Path(directory))
+
+
+def _collect(binary, entry, prelude, config, timeout, run_dir):
     output_path = run_dir / "result.json"
     checkpoint_path = run_dir / "checkpoint.json"
     config_path = run_dir / "config.json"
@@ -118,8 +117,6 @@ def run_collector(script, config, *, timeout=None):
             result.setdefault("stop_reason", "timeout_recovered")
             return result
         raise JobFlowError("JobFlow collector timed out")
-    _write_private(run_dir / "stdout.log", process.stdout or "")
-    _write_private(run_dir / "stderr.log", process.stderr or "")
     result = _parse_result(process.stdout, output_path) or _parse_result(process.stderr, output_path)
     if result is None:
         raise JobFlowError(f"JobFlow collector produced no result (exit {process.returncode})")

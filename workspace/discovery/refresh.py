@@ -4,6 +4,7 @@ from django.db import transaction
 from django.db.models import OuterRef, Q, Subquery
 from django.utils import timezone
 
+from retention.files import work_for
 from workspace.models import Job, SearchIntent, SourceGate, SourceRun
 from .source import DERIVED_FIELDS, Restricted, SOURCES, allowed
 
@@ -23,7 +24,9 @@ def current(user_id):
 
 @transaction.atomic
 def claim(pk):
-    run = SourceRun.objects.select_for_update().get(pk=pk)
+    run = SourceRun.objects.select_for_update().filter(pk=pk, intent__user__is_active=True).first()
+    if not run:
+        return
     now = timezone.now()
     if (run.due and run.due > now) or current(run.intent.user_id) != run.intent:
         return
@@ -92,7 +95,9 @@ def ingest(run, rows, now):
 
 @transaction.atomic
 def finish(attempt, rows=None, restricted=False):
-    run = SourceRun.objects.select_for_update().get(pk=attempt.pk)
+    run = SourceRun.objects.select_for_update().filter(pk=attempt.pk, intent__user__is_active=True).first()
+    if not run:
+        return
     gate = SourceGate.objects.select_for_update().get(source=run.source)
     if restricted:
         gate.paused = True
@@ -126,8 +131,11 @@ def refresh(pk):
             finish(attempt)
             return
         policy = SOURCES[attempt.source]
-        rows = policy.search(attempt.intent.conditions if policy.contextual
-                             else attempt.intent.conditions["topic"])
+        with work_for(attempt.intent.user_id, "source", pk):
+            if not SourceRun.objects.filter(pk=pk, intent__user__is_active=True).exists():
+                return
+            rows = policy.search(attempt.intent.conditions if policy.contextual
+                                 else attempt.intent.conditions["topic"])
         finish(attempt, rows)
     except Restricted:
         finish(attempt, restricted=True)

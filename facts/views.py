@@ -1,12 +1,13 @@
 from django.contrib import messages
 from django.db import DatabaseError, transaction
 from django.db.models import Exists, OuterRef, Prefetch
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods
 
+from retention.lifecycle import active, lock_owner
 from workspace.discovery.jobs import permitted_job_history
 from workspace.formstyles import style_form_fields
 from workspace.models import JobVersion, ResumeVersion
@@ -20,7 +21,7 @@ from .services import StaleVersion, append_version, change_fact, current_version
 @never_cache
 @require_GET
 def index(request):
-    sources = ResumeVersion.objects.filter(record__user=request.user).select_related("record").defer("text")
+    sources = ResumeVersion.objects.filter(record__in=active(request.user.pk, "resume")).select_related("record").defer("text")
     versions = current_versions(request.user).defer("fact__source__text")
     category = request.GET.get("category")
     if category in Category.values:
@@ -35,7 +36,8 @@ def index(request):
 @sensitive_post_parameters()
 @require_http_methods(["GET", "POST"])
 def source(request, pk):
-    resume = get_object_or_404(ResumeVersion.objects.select_related("record"), pk=pk, record__user=request.user)
+    resume = get_object_or_404(ResumeVersion.objects.select_related("record"), pk=pk,
+                               record__in=active(request.user.pk, "resume"))
     action = request.POST.get("action")
     form = DraftForm(request.POST if action == "manual" else None)
     if request.method == "POST":
@@ -43,6 +45,8 @@ def source(request, pk):
             if action == "manual":
                 if form.is_valid():
                     with transaction.atomic():
+                        lock_owner(request.user.pk)
+                        get_object_or_404(active(request.user.pk, "resume"), pk=resume.record_id)
                         fact = Fact.objects.create(source=resume, origin="manual")
                         append_version(fact, **form.cleaned_data)
                     return redirect("facts:detail", pk=fact.pk)
@@ -77,6 +81,8 @@ def detail(request, pk):
     version = get_object_or_404(current_versions(request.user), fact_id=pk)
     fact = version.fact
     action = request.POST.get("action")
+    if request.method == "POST" and action in ("split", "edit") and request.POST.get("version") != str(version.pk):
+        return HttpResponse("经历已变更，请刷新后重新核对。", status=409)
     initial = {"category": version.category, "text": version.text}
     edit = DraftForm(request.POST if action == "edit" else None, initial=initial)
     split = SplitForm(request.POST if action == "split" else None, initial=initial, auto_id="split_%s")

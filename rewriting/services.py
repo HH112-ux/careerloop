@@ -5,7 +5,6 @@ import re
 from dataclasses import dataclass
 from datetime import timedelta
 
-from django.contrib.auth import get_user_model
 from django.db import DatabaseError, transaction
 from django.db.models import Q
 from django.http import Http404
@@ -13,6 +12,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from facts.models import FactVersion
+from retention.lifecycle import check_draft, lock_owner, touch
 from facts.services import get_selected_facts
 from matching.consent import (
     AuthorizationChanged,
@@ -214,8 +214,16 @@ def get_or_create_draft(user, run, inputs=None):
         "content_hash": "",
     }
     with transaction.atomic():
-        get_user_model().objects.select_for_update().get(pk=user.pk)
+        lock_owner(user.pk)
+        get_object_or_404(MatchRun, pk=run.pk, user=user)
+        try:
+            if inputs != read_inputs(user, selection):
+                raise Http404
+        except InputUnavailable:
+            raise Http404 from None
         draft = RewriteDraft.objects.filter(**key).first()
+        if draft:
+            check_draft(user, draft)
         if draft is None:
             blocks = parse_blocks(inputs.resume_text)
             body_text = render_blocks(blocks)
@@ -437,11 +445,17 @@ def _job_display(user, draft, job_version):
     }
 
 
+@transaction.atomic
 def sync_draft(user, draft, *, persist=True):
     """Recheck all current versions and mark only affected proposals for review."""
     if draft.user_id != user.pk:
         raise Http404
-    draft.refresh_from_db()
+    lock_owner(user.pk)
+    try:
+        draft.refresh_from_db()
+    except RewriteDraft.DoesNotExist:
+        raise Http404 from None
+    check_draft(user, draft)
     _expire_stale_generations(draft)
     visible = True
     reason = ""
@@ -658,8 +672,7 @@ def _finish_generation(generation, status, code, message):
         error_message=str(message)[:240],
         finished_at=timezone.now(),
     )
-    generation.refresh_from_db()
-    return generation
+    return get_object_or_404(RewriteGeneration, pk=generation.pk)
 
 
 def _existing_generation(user, token, draft, run, scope):
@@ -706,11 +719,15 @@ def start_generation(
     if not _valid_token(request_token):
         raise RewriteUnavailable("请求标识无效，请刷新页面后重试。")
     draft = get_object_or_404(RewriteDraft, user=user, pk=draft_id)
+    check_draft(user, draft)
     _expire_stale_generations(draft)
     newer, newer_state = _latest_valid_run_for_draft(user, draft)
     if newer is not None:
         with transaction.atomic():
-            get_object_or_404(RewriteDraft.objects.select_for_update(), user=user, pk=draft.pk)
+            lock_owner(user.pk)
+            draft = get_object_or_404(RewriteDraft.objects.select_for_update(), user=user, pk=draft.pk)
+            check_draft(user, draft)
+            get_object_or_404(MatchRun, pk=newer.pk, user=user)
             draft.source_run = newer
             draft.save(update_fields=["source_run", "updated_at"])
         _mark_rerun_review(
@@ -754,7 +771,9 @@ def start_generation(
 
     existing = None
     with transaction.atomic():
-        get_user_model().objects.select_for_update().get(pk=user.pk)
+        lock_owner(user.pk)
+        check_draft(user, get_object_or_404(RewriteDraft, user=user, pk=draft.pk))
+        get_object_or_404(MatchRun, pk=run.pk, user=user)
         existing = _existing_generation(user, request_token, draft, run, scope)
         if not existing:
             if consent:
@@ -803,7 +822,8 @@ def start_generation(
             )
         except InputUnavailable:
             raise AuthorizationChanged from None
-        current_draft = RewriteDraft.objects.get(pk=draft.pk, user=user)
+        current_draft = get_object_or_404(RewriteDraft, pk=draft.pk, user=user)
+        check_draft(user, current_draft)
         try:
             current_payload = build_rewrite_payload(
                 current_inputs,
@@ -904,8 +924,7 @@ def start_generation(
             "save_failed",
             "生成结果保存失败，未覆盖已有内容。请重试。",
         )
-    generation.refresh_from_db()
-    return generation
+    return get_object_or_404(RewriteGeneration, pk=generation.pk)
 
 
 def _proposal_fingerprint(proposal):
@@ -939,7 +958,9 @@ def _input_proposal_fingerprint(proposal):
 
 @transaction.atomic
 def save_rewrite_output(generation, validated, inputs, draft, payload, *, verify=None):
-    locked = RewriteGeneration.objects.select_for_update().get(pk=generation.pk)
+    lock_owner(generation.user_id)
+    locked = get_object_or_404(RewriteGeneration.objects.select_for_update(), pk=generation.pk)
+    check_draft(locked.user, locked.draft)
     if locked.status != RewriteGeneration.Status.PROCESSING:
         return locked
     if not locked.consent_id:
@@ -1226,8 +1247,9 @@ def accept_proposal(
     draft = state.draft
     try:
         with transaction.atomic():
-            get_user_model().objects.select_for_update().get(pk=user.pk)
-            draft = RewriteDraft.objects.select_for_update().get(pk=draft.pk, user=user)
+            lock_owner(user.pk)
+            draft = get_object_or_404(RewriteDraft.objects.select_for_update(), pk=draft.pk, user=user)
+            check_draft(user, draft)
             proposal = RewriteProposal.objects.select_for_update(
                 of=("self",)
             ).select_related("generation__consent").prefetch_related("evidence").get(
@@ -1348,6 +1370,7 @@ def accept_proposal(
             digest, body, order = content_hash(new_body, new_blocks)
             draft.blocks = new_blocks
             draft.body_text = new_body
+            touch(user.pk, "draft", draft)
             draft.body_version += 1
             draft.body_hash = body
             draft.order_hash = order
@@ -1414,8 +1437,9 @@ def reject_proposal(
         raise RewriteConflict("改写授权已撤回，旧提案不能继续处理。请重新授权并生成。")
     draft = state.draft
     with transaction.atomic():
-        get_user_model().objects.select_for_update().get(pk=user.pk)
-        draft = RewriteDraft.objects.select_for_update().get(pk=draft.pk, user=user)
+        lock_owner(user.pk)
+        draft = get_object_or_404(RewriteDraft.objects.select_for_update(), pk=draft.pk, user=user)
+        check_draft(user, draft)
         proposal = RewriteProposal.objects.select_for_update(
             of=("self",)
         ).select_related("generation__consent").get(
@@ -1497,8 +1521,9 @@ def undo_rejection(
         raise RewriteConflict("改写授权已撤回，旧提案不能继续处理。请重新授权并生成。")
     draft = state.draft
     with transaction.atomic():
-        get_user_model().objects.select_for_update().get(pk=user.pk)
-        draft = RewriteDraft.objects.select_for_update().get(pk=draft.pk, user=user)
+        lock_owner(user.pk)
+        draft = get_object_or_404(RewriteDraft.objects.select_for_update(), pk=draft.pk, user=user)
+        check_draft(user, draft)
         proposal = RewriteProposal.objects.select_for_update(
             of=("self",)
         ).select_related("generation__consent").prefetch_related("evidence").get(
@@ -1592,8 +1617,9 @@ def undo_acceptance(
         raise RewriteConflict("改写授权已撤回，旧提案不能继续处理。请重新授权并生成。")
     draft = state.draft
     with transaction.atomic():
-        get_user_model().objects.select_for_update().get(pk=user.pk)
-        draft = RewriteDraft.objects.select_for_update().get(pk=draft.pk, user=user)
+        lock_owner(user.pk)
+        draft = get_object_or_404(RewriteDraft.objects.select_for_update(), pk=draft.pk, user=user)
+        check_draft(user, draft)
         proposal = RewriteProposal.objects.select_for_update(
             of=("self",)
         ).select_related("generation__consent").prefetch_related("evidence").get(
@@ -1637,6 +1663,7 @@ def undo_acceptance(
         digest, body, order = content_hash(new_body, new_blocks)
         draft.blocks = new_blocks
         draft.body_text = new_body
+        touch(user.pk, "draft", draft)
         draft.body_version += 1
         draft.body_hash = body
         draft.order_hash = order
@@ -1771,8 +1798,9 @@ def edit_draft_text(
         raise RewriteValidationError("正文过长，未保存。")
     draft = get_object_or_404(RewriteDraft, user=user, pk=draft_id)
     with transaction.atomic():
-        get_user_model().objects.select_for_update().get(pk=user.pk)
-        draft = RewriteDraft.objects.select_for_update().get(pk=draft.pk, user=user)
+        lock_owner(user.pk)
+        draft = get_object_or_404(RewriteDraft.objects.select_for_update(), pk=draft.pk, user=user)
+        check_draft(user, draft)
         if request_token:
             prior = RewriteEvent.objects.filter(
                 user=user,
@@ -1786,8 +1814,11 @@ def edit_draft_text(
         blocks = _manual_reblock(draft.blocks, new_text)
         body = render_blocks(blocks)
         digest, body_digest, order_digest = content_hash(body, blocks)
+        if body == draft.body_text:
+            return draft
         draft.blocks = blocks
         draft.body_text = body
+        touch(user.pk, "draft", draft)
         draft.body_version += 1
         draft.body_hash = body_digest
         draft.order_hash = order_digest

@@ -3,6 +3,7 @@ from uuid import uuid4
 from django.conf import settings
 from django.core.files.storage import FileSystemStorage
 from django.db import models
+from django.utils import timezone
 
 
 def private_storage():
@@ -33,6 +34,9 @@ class OwnedRecord(models.Model):
 
 
 class Resume(OwnedRecord):
+    last_used_at = models.DateTimeField(default=timezone.now, db_index=True)
+    # An empty provenance stub can outlive the document for independent facts.
+    erased = models.BooleanField(default=False)
     title = models.CharField(max_length=180)
     original = models.FileField(storage=private_storage, upload_to=pdf_name, blank=True)
 

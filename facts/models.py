@@ -31,7 +31,7 @@ class Fact(models.Model):
 
     @property
     def quote(self):
-        if self.line:
+        if self.line and not self.source.record.erased:
             return self.source.text.splitlines()[self.line - 1]
 
 

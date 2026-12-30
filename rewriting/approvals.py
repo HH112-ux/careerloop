@@ -6,6 +6,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
+from retention.lifecycle import lock_owner
 from facts.services import get_selected_facts
 from workspace.discovery.jobs import available_job_versions
 from workspace.models import JobVersion, ResumeVersion
@@ -182,6 +183,7 @@ def grant_approval(
     review=None,
 ):
     """M6 seam: bind final approval to exact body/order, JD and fact versions."""
+    lock_owner(user.pk)
     draft = get_object_or_404(RewriteDraft.objects.select_for_update(), user=user, pk=draft_id)
     if review:
         from .final_review import inspect_review

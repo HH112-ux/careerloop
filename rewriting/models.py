@@ -40,13 +40,15 @@ class RewriteConsent(models.Model):
 
 
 class RewriteDraft(models.Model):
+    last_used_at = models.DateTimeField(default=timezone.now, db_index=True)
+
     class State(models.TextChoices):
         ACTIVE = "active", "可审核"
         NEEDS_REVIEW = "needs_review", "待复核"
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
                              related_name="rewrite_drafts")
-    source_run = models.ForeignKey(MatchRun, on_delete=models.PROTECT,
+    source_run = models.ForeignKey(MatchRun, null=True, on_delete=models.PROTECT,
                                    related_name="rewrite_drafts")
     job_id = models.PositiveBigIntegerField()
     jd_version_id = models.PositiveBigIntegerField()

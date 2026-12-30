@@ -122,6 +122,7 @@ def index(request):
             run = start_run(
                 user,
                 selection,
+                explicit_reuse=True,
                 consent=bool(request.POST.get("consent")),
                 expected_scope=request.POST.get("scope") or None,
                 request_token=request.POST.get("request_token", ""),

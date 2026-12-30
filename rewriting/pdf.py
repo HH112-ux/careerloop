@@ -2,7 +2,7 @@
 import os
 import subprocess
 import sys
-import tempfile
+from retention.files import temporary_work
 from pathlib import Path
 
 from django.conf import settings
@@ -16,7 +16,7 @@ def render_pdf(text):
     worker = Path(__file__).with_name("pdf_worker.py")
     font = settings.PRIVATE_DIR / "review.ttf"
     try:
-        with tempfile.TemporaryDirectory(dir=settings.PRIVATE_DIR) as directory:
+        with temporary_work() as directory:
             env = {key: os.environ[key] for key in (
                 "PATH", "SYSTEMROOT", "PLAYWRIGHT_BROWSERS_PATH", "HOME",
             ) if key in os.environ}

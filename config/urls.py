@@ -9,6 +9,7 @@ from workspace.discovery.views import discover
 
 urlpatterns = [
     path("", include("product.urls")),
+    path("retention/", include("retention.urls")),
     path("match/", include("matching.urls")),
     path("rewrite/", include("rewriting.urls")),
     path("facts/", include("facts.urls")),
