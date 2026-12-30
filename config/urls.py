@@ -9,6 +9,7 @@ from workspace.discovery.views import discover
 
 urlpatterns = [
     path("match/", include("matching.urls")),
+    path("rewrite/", include("rewriting.urls")),
     path("facts/", include("facts.urls")),
     path("login/", auth.LoginView.as_view(template_name="account.html", redirect_authenticated_user=True), name="login"),
     path("register/", views.register, name="register"),
