@@ -39,7 +39,7 @@ CC0 没有公布的短期截止日，不代替第三方权利或隐私授权。�
 | 实习僧 `Shixiseng` | `shixiseng_collect.mjs`；真实中文关键词搜索、翻页、详情与 JD 清洗已验证 | `Owner 授权采集（平台条款待复核）`；search、display、store、analysis 至 `2027-01-29` | 搜索和详情可免登录；出现可见登录墙或验证码时暂停来源，不绕验证 |
 | BOSS 直聘 `BOSS` | `boss_collect.mjs`；已用真实中文关键词搜索、详情与 JD 清洗验证（需本人 Ego Lite 登录态） | 同上 | 未登录时脚本返回 `auth_expired` 并暂停来源，需本人在同一 Ego Lite 会话登录后重试 |
 
-- 运行依赖：Node.js 22 与 Ego Lite 命令 `ego-browser nodejs`。CareerLoop 通过 `workspace/discovery/jobflow.py` 在 `.private/jobflow-runs/` 生成私有配置、输出和检查点，调用组装后的上游脚本，再把结果映射为 `external_id`、标题、公司、JD、规范来源链接、城市、薪资原文与解析（含 `currency` 与 `salary_unit`/周期）、来源出勤原文 `attendance_terms` 与派生日数、来源发布时间、抓取时间和来源渠道。原始输出与日志只留在私有目录，不入库、不入仓。
+- 运行依赖：Node.js 22 与 Ego Lite 命令 `ego-browser nodejs`。CareerLoop 通过 `workspace/discovery/jobflow.py` 在 `.private/work/<账户编号>/source-<任务编号>/` 的临时子目录生成私有配置、输出和检查点，调用组装后的上游脚本，再把结果映射为 `external_id`、标题、公司、JD、规范来源链接、城市、薪资原文与解析（含 `currency` 与 `salary_unit`/周期）、来源出勤原文 `attendance_terms` 与派生日数、来源发布时间、抓取时间和来源渠道。M7 起任务退出即清理临时目录，不再保存 stdout、stderr 日志。旧 `.private/jobflow-runs/` 缺少可靠的账户映射，需另行核定归属，见 [M7 清单](12-retention.md)。
 - 上游逻辑仅有两处最小兼容修正：`_shared.mjs` 的 `detectRiskOrAuth` 要求风险控件位于视口内、具有实际尺寸且没有 `display:none`、`visibility:hidden` 或 `opacity:0` 祖先，避免实习僧页面上离屏休眠的腾讯验证 iframe 被误判为验证码；`boss_collect.mjs` 的详情读取要求可见节点同时有非空文本，跳过 BOSS 页面中位于公司名前的空文本 `/gongsi/` logo 链接。可见验证、登录墙、风险页和登录态检查均保持不变。
 - 国内来源注册位于 `workspace/discovery/source.py`，沿用 `refresh.py` 的租约、同源限速、退避、按账户隔离、版本去重和 M4 读取接口 `get_job_snapshot`。授权记录只表示 Owner 允许本次采集，不代表已取得平台内容许可；平台条款复核前不得扩大用途或移除 `CN_REVIEW_BY` 截止检查。
 - 本地模型使用 OpenAI 兼容接口时，`intent.py` 对回环地址发送 `reasoning_effort: "none"`，避免推理模型耗尽 500 token 而拿不到 JSON 草稿；仍只解析用户主动提交的意向文字。
