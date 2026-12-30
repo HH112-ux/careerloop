@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}岗位匹配与贡献追问{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>岗位匹配与贡献追问</h1>
+    <p>选择具体的 JD、简历和已确认事实版本，得到一个逐项引用原文、可纠正、可追问问答并在依赖变化后失效的报告。</p>
+  </div>
+  <a class="button secondary" href="{% url 'discover' %}">自动找岗</a>
+</div>
+
+<section class="panel match-picker">
+  <h2>1. 选择输入版本</h2>
+  <p>手贴岗位与自动采集岗位使用同一匹配流程。自动岗位仅在来源核验、许可与缓存仍有效时出现。</p>
+  {% if jobs and resumes %}
+    <form method="get">
+      <label for="target">岗位与 JD 版本</label>
+      <select name="target" id="target" required>
+        <option value="">请选择岗位</option>
+        {% for v in jobs %}
+          <option value="{{ v.record_id }}:{{ v.pk }}" {% if selected and selected.job_id == v.record_id and selected.jd_version_id == v.pk %}selected{% endif %}>
+            {% if v.record.source %}自动采集 · {{ v.record.source }}{% else %}手贴 · 用户提供{% endif %} · {{ v.company }} · {{ v.title }} · JD 第 {{ v.number }} 版（岗位 #{{ v.record_id }}）
+          </option>
+        {% endfor %}
+      </select>
+      <label for="resume_version_id">目标简历版本</label>
+      <select name="resume_version_id" id="resume_version_id" required>
+        <option value="">请选择简历</option>
+        {% for v in resumes %}
+          <option value="{{ v.pk }}" {% if selected and selected.resume_version_id == v.pk %}selected{% endif %}>
+            {{ v.record.title }} · 第 {{ v.number }} 版（简历版本 #{{ v.pk }}）
+          </option>
+        {% endfor %}
+      </select>
+      <div class="actions"><button class="secondary" type="submit">核对所选版本与事实</button></div>
+    </form>
+  {% else %}
+    <p>需要至少一份当前简历和一个当前可用岗位才能开始匹配。</p>
+    <div class="actions">
+      <a href="{% url 'new_resume' %}">导入简历初稿</a>
+      <a href="{% url 'new_job' %}">粘贴目标岗位</a>
+      <a href="{% url 'discover' %}">自动找岗</a>
+    </div>
+  {% endif %}
+  {% if selection_error %}<div role="alert" class="notice error">{{ selection_error }}</div>{% endif %}
+</section>
+
+{% if inputs %}
+<section class="panel">
+  <div class="heading">
+    <div><h2>2. 核对绑定、查明来源与所选事实</h2><p>报告只绑定下列版本；改版、暂停、撤权、删除或事实失权后会自动失效。</p></div>
+    <span class="badge">版本绑定</span>
+  </div>
+  <dl class="binding">
+    <dt>岗位与 JD</dt>
+    <dd>
+      <a href="{% url 'job' inputs.job.job_id %}">{{ inputs.job.title }} · {{ inputs.job.company }}</a>
+      <small>（岗位 #{{ inputs.binding.selection.job_id }} / JD 版本 #{{ inputs.binding.selection.jd_version_id }}）</small>
+    </dd>
+    <dt>来源状态</dt>
+    <dd>
+      {% if inputs.job.source_type == "manual" %}
+        <span class="badge">用户提供／外部未核验</span>，链接仅供记录。
+      {% else %}
+        <span class="badge">{{ inputs.job.source }} · {{ inputs.job.status }} · {{ inputs.job.permission }}</span>
+        {% if inputs.job.link %}<a href="{{ inputs.job.link }}" rel="noreferrer">原始公告 ↗</a>{% endif %}
+        <br><small>来源发布 {{ inputs.job.source_time|default:"未知" }} · 抓取 {{ inputs.job.fetched_at|date:"Y-m-d H:i:s"|default:"未知" }} · 核验 {{ inputs.job.verified_at|date:"Y-m-d H:i:s"|default:"未知" }}</small>
+      {% endif %}
+    </dd>
+    <dt>目标简历版本</dt>
+    <dd>
+      {% if resume_version %}
+        <a href="{% url 'resume_version' resume_version.record_id resume_version.number %}">{{ resume_version.record.title }} · 第 {{ resume_version.number }} 版</a>
+      {% endif %}
+      <small>（简历版本 #{{ inputs.binding.selection.resume_version_id }}）</small>
+    </dd>
+    <dt>已选用确认事实</dt>
+    <dd>{% for fact in facts %}#{{ fact.fact_version_id }} {% empty %}无（仍可分析，但缺失项会标为信息不足）{% endfor %}</dd>
+  </dl>
+  <h3>当前显式选用的已确认事实（{{ facts|length }} 项）</h3>
+  {% for fact in facts %}
+    <article class="evidence-card">
+      <div class="heading">
+        <div><strong>事实版本 #{{ fact.fact_version_id }} · {{ fact.category_label }}</strong></div>
+        <a href="{% url 'facts:detail' fact.fact_id %}">查看事实与版本 →</a>
+      </div>
+      <p>{{ fact.text }}</p>
+      <small>确认于 {{ fact.confirmed_at|date:"Y-m-d H:i" }} · 证据来源简历 #{{ fact.resume_version_id }}{% if fact.line %} 第 {{ fact.line }} 行{% endif %} · 仅用于简历 #{{ fact.target_resume_version_id }} 与当前 JD 的显式选用</small>
+    </article>
+  {% empty %}
+    <p class="notice">当前没有显式选用的已确认事实；本次只能依据 JD 与简历正文给出信息不足，不能把未确认回答当事实。可先到 <a href="{% url 'facts:index' %}">个人档案</a> 确认并选用。</p>
+  {% endfor %}
+  <p><a href="{% url 'facts:index' %}">管理个人档案与按岗选用 →</a></p>
+
+  <details class="payload-preview">
+    <summary>查看将向模型发送的最小字段（已去除高置信联系方式片段）</summary>
+    <p>不发送来源编号、链接、抓取时间、事实原文位置、待确认草稿、联系方式或 API Key。</p>
+    {% if payload_preview %}<pre>{{ payload_preview }}</pre>{% else %}<p>{{ payload_error }}</p>{% endif %}
+  </details>
+</section>
+
+<section class="panel">
+  <h2>3. 授权并运行分析</h2>
+  {% if not config %}
+    <p>尚未启用自配模型。请先在 <a href="{% url 'settings' %}">模型设置</a> 配置兼容 OpenAI 的接收方并启用。</p>
+  {% elif payload_error %}
+    <div role="alert" class="notice error">{{ payload_error }}</div>
+  {% else %}
+    <p>接收方：<strong>{{ config.base_url }}</strong>（{{ config.model }}）</p>
+    <p>用途：岗位证据匹配与贡献追问。字段：岗位标题、公司、JD 正文、目标简历正文、显式选用的已确认事实文本及版本号；模型输出会按 JD 原句、已确认事实版本、简历原句和结论规则逐项校验，无效结果不会保存。</p>
+    <p><small>授权绑定上述接收方、用途、字段和四项版本选择。任一变化都需重新授权；撤回后旧结果失效，且无法追回已发送内容。</small></p>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="job_id" value="{{ selected.job_id }}">
+      <input type="hidden" name="jd_version_id" value="{{ selected.jd_version_id }}">
+      <input type="hidden" name="resume_version_id" value="{{ selected.resume_version_id }}">
+      <input type="hidden" name="fact_count" value="{{ facts|length }}">
+      {% for fact in facts %}<input type="hidden" name="fact_version_ids" value="{{ fact.fact_version_id }}">{% endfor %}
+      <input type="hidden" name="scope" value="{{ scope }}">
+      <input type="hidden" name="request_token" value="{{ request_token }}">
+      {% if granted %}
+        <span class="badge verified">已授权当前接收方、用途、字段和版本</span>
+        <div class="actions"><button name="action" value="run">开始分析</button></div>
+      {% else %}
+        <label class="consent"><input type="checkbox" name="consent" value="on" required> 我授权向上述接收方按上述用途发送所列字段与版本，直到撤回或范围变化。</label>
+        <div class="actions"><button name="action" value="run">授权并开始分析</button></div>
+      {% endif %}
+    </form>
+    {% if has_active_consent %}
+      <form method="post" class="actions">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="revoke">
+        <button class="subtle secondary">撤回岗位匹配授权</button>
+        <small>不会删除本地材料；已生成的旧结果会立即失效。</small>
+      </form>
+    {% endif %}
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

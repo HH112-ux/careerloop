@@ -20,6 +20,9 @@
         <span class="badge">用户提供／外部未核验</span>
         {% if version.link %}<p>岗位链接　{{ version.link }}</p>{% endif %}
         {% endif %}
+        {% if can_match and version.number == numbers.0 %}
+          <div class="actions"><a class="button" href="{% url 'matching:index' %}?job_id={{ record.pk }}&jd_version_id={{ version.pk }}">用此 JD 匹配 →</a></div>
+        {% endif %}
       {% else %}
         <h1>{{ record.title }}</h1>
         <a href="{% url 'facts:source' version.pk %}">提取与核对本版事实 →</a>
