@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}{{ resume.title }} · 演示{% endblock %}
+{% block content %}
+{% include "partials/task_header.html" %}
+{% url 'demo_resumes' as resumes_url %}
+<div class="stage-head">
+  <div>
+    <a class="back-link" href="{{ resumes_url }}">← 返回简历</a>
+    <p class="kicker">第 1 步 · 当前第 {{ resume.current_version }} 版</p>
+    <h1>{{ resume.title }}</h1>
+    <p class="stage-note">{{ resume.source_type }} · 原稿文件 {{ resume.original_name }} · 更新于 {{ resume.updated }}</p>
+  </div>
+  <div class="stage-actions">
+    <a class="btn" data-variant="outline" href="{{ resume.original_url }}">查看只读原稿</a>
+    <a class="btn" href="{{ resume.edit_url }}">修正正文（另存新版）</a>
+  </div>
+</div>
+
+<div class="split-layout">
+  <section class="card panel" aria-labelledby="current-text-title">
+    <div class="panel-head">
+      <h2 id="current-text-title">当前正文</h2>
+      <span class="status status-ok">可被事实引用</span>
+    </div>
+    <div class="doc-body">{{ current_text }}</div>
+    <div class="panel-foot">
+      <a class="btn" data-variant="outline" data-size="sm" href="{{ resume.edit_url }}">修改正文并保存为新版本</a>
+      <a class="btn" data-variant="ghost" data-size="sm" href="{% url 'demo_facts' %}">去确认经历 →</a>
+    </div>
+  </section>
+
+  <div class="stack">
+    <section class="card panel" aria-labelledby="derived-facts-title">
+      <div class="panel-head">
+        <h2 id="derived-facts-title">由这份简历衍生的经历</h2>
+        <span class="small muted">{{ facts|length }} 项</span>
+      </div>
+      {% for fact in facts %}
+        <a class="list-row" href="{{ fact.url }}">
+          <span>
+            <strong>{{ fact.text }}</strong>
+            <small>{{ fact.category }} · {{ fact.status_label }}</small>
+          </span>
+          <span class="status {% if fact.status_tone == 'success' %}status-ok{% else %}status-warn{% endif %}">{{ fact.status_label }}</span>
+        </a>
+      {% empty %}
+        <p class="empty-line">这份简历还没有衍生事实。可到经历页面手动补充，或重新载入示例。</p>
+      {% endfor %}
+      <div class="panel-foot"><a class="small" href="{% url 'demo_facts' %}">打开经历核对 →</a></div>
+    </section>
+
+    <section class="card panel" aria-labelledby="versions-title">
+      <div class="panel-head">
+        <h2 id="versions-title">版本历史</h2>
+        <span class="small muted">原稿与历史不会被覆盖</span>
+      </div>
+      {% for version in versions %}
+        <div class="version-row">
+          <span><strong>第 {{ version.number }} 版</strong>{% if version.number == resume.current_version %} · 当前{% endif %}</span>
+          <span class="small muted">{{ version.action }} · {{ version.created_at }}</span>
+        </div>
+      {% endfor %}
+      <p class="panel-note small muted">修正不会覆盖第 1 版原稿；查看原稿不重置 90 天留存计时，只有主动编辑才重算。</p>
+    </section>
+
+    <section class="card panel danger-panel" aria-labelledby="resume-danger-title">
+      <h2 id="resume-danger-title">删除整份原稿</h2>
+      <p class="small">删除前会先展示影响：衍生事实、受影响按岗版本与审批失效情况。</p>
+      <a class="btn btn-danger-outline" data-variant="outline" data-size="sm" href="{{ resume.delete_url }}">查看删除影响…</a>
+    </section>
+  </div>
+</div>
+
+{% url 'demo_facts' as facts_url %}
+{% include "partials/flow_footer.html" with prev_label="放入现有简历" prev_url=resumes_url next_label="下一步：确认真实经历" next_url=facts_url next_note="正文核对完成后，逐项确认经历是否真实做过。" %}
+{% endblock %}

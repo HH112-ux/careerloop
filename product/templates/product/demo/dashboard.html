@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}工作台{% endblock %}
+{% block content %}
+<div class="page-title-row">
+  <div>
+    <p class="kicker">工作台</p>
+    <h1>{% if task.all_done %}这份简历已完成终审{% elif not task.has_resume %}开始做一份针对岗位的简历{% else %}继续完成这份针对岗位的简历{% endif %}</h1>
+  </div>
+  <p class="page-note">{% if task.has_resume %}当前任务：{{ task.resume_label }}{% if task.has_selected_job %} × {{ task.job_label }}{% else %} · 尚未选定目标岗位{% endif %}{% else %}从放入现有简历开始，按 6 步走到可导出的终审版本。{% endif %}</p>
+</div>
+
+<section class="card task-card{% if task.all_done %} is-complete{% endif %}" aria-labelledby="current-task-title">
+  <div class="task-card-top">
+    <div>
+      <p class="kicker">{% if task.all_done %}任务完成{% else %}当前这一步 · {{ current_step.number }}{% endif %}</p>
+      <h2 id="current-task-title">{% if task.all_done %}导出或保留当前版本{% else %}{{ current_step.label }}{% endif %}</h2>
+    </div>
+    <div class="progress-count" aria-label="已完成 {{ task.completed }} / {{ task.total }} 步">
+      <strong>{{ task.completed }}</strong><span>/ {{ task.total }} 步已完成</span>
+    </div>
+  </div>
+  <p class="task-outcome">{% if task.all_done %}{{ outcome }}{% else %}{{ current_step.summary }}。完成后：{{ outcome }}{% endif %}</p>
+
+  <div class="task-actions">
+    <a class="btn" data-size="lg" href="{{ primary.url }}">{{ primary.label }} <span aria-hidden="true">→</span></a>
+    {% if not task.has_resume %}
+    <form method="post" action="{{ load_resume_url }}" class="inline-form">
+      {% csrf_token %}
+      <button type="submit" class="btn" data-variant="outline">载入示例简历</button>
+    </form>
+    {% elif not task.has_jobs %}
+    <form method="post" action="{{ load_jobs_url }}" class="inline-form">
+      {% csrf_token %}
+      <button type="submit" class="btn" data-variant="outline">载入示例岗位</button>
+    </form>
+    {% elif task.all_done and task.job_id %}
+    <a class="btn" data-variant="outline" href="{% url 'demo_versions' %}">查看所有版本</a>
+    {% endif %}
+  </div>
+
+  <dl class="task-facts">
+    <div>
+      <dt>最近变化</dt>
+      <dd>{{ recent_change }}</dd>
+    </div>
+    <div>
+      <dt>现在需要你处理</dt>
+      <dd>
+        {% if not task.has_resume %}放入第一份简历
+        {% elif task.facts_pending %}确认 {{ task.facts_pending }} 项待确认经历
+        {% elif not task.has_jobs %}找到并选定一个目标岗位
+        {% elif not task.has_selected_job %}选定目标岗位
+        {% elif task.pending_proposals %}审核 {{ task.pending_proposals }} 条改写
+        {% elif task.all_done %}无；可导出同版 PDF
+        {% else %}按当前步骤继续即可{% endif %}
+      </dd>
+    </div>
+  </dl>
+</section>
+
+<section class="card task-steps-section" aria-labelledby="task-steps-title">
+  <div class="section-head-row">
+    <h2 id="task-steps-title">全部步骤</h2>
+    <span class="small muted">点任一步可查看；未开始步骤会说明前置条件</span>
+  </div>
+  <ol class="task-step-list">
+    {% for step in steps %}
+    <li class="task-step-row{% if step.is_current %} is-current{% endif %}" data-status="{{ step.status }}">
+      <a class="task-step-link" href="{{ step.url }}"{% if step.is_current %} aria-current="step"{% endif %}>
+        <span class="step-mark" aria-hidden="true">{% if step.status == 'done' %}✓{% elif step.status == 'needs' %}!{% elif step.status == 'current' %}→{% else %}·{% endif %}</span>
+        <span class="task-step-num">{{ step.number }}</span>
+        <span class="task-step-body">
+          <span class="task-step-label">{{ step.label }}</span>
+          <span class="task-step-summary">{{ step.summary }}</span>
+        </span>
+        <span class="task-step-status">{{ step.status_label }}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+
+<section class="secondary-strip" aria-label="其他入口">
+  <div>
+    <h2>其他状态与异常演练</h2>
+    <p class="small muted">审批失效、JD 换版、经历矛盾、90 天到期与删除影响放在单独的演练入口，不干扰上面的主任务。</p>
+  </div>
+  <div class="secondary-links">
+    <a href="{{ scenarios_url }}">查看异常演练 →</a>
+    <a href="{{ todos_url }}">待办与提醒</a>
+    <a href="{% url 'demo_versions' %}">版本与留存</a>
+  </div>
+</section>
+<p class="demo-footnote">{{ demo_note }}</p>
+{% endblock %}

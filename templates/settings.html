@@ -1,21 +1,39 @@
 {% extends "base.html" %}
 {% block title %}模型设置{% endblock %}
 {% block content %}
-<section class="panel narrow">
-  <h1>模型设置</h1>
-  <p>连接兼容 OpenAI 的云端服务或本机模型。保存并测试会向填写的接口发送 “Hi”，可能产生少量费用。不会发送简历或 JD。</p>
-  <form method="post" data-probe>{% csrf_token %}
-    {{ form.non_field_errors }}
-    {{ form.base_url.as_field_group }}
-    {{ form.model.as_field_group }}
-    {{ form.api_key.as_field_group }}
-    {% if has_key %}
-      <p>已加密保存密钥。留空沿用，更换接口时请重新输入或清除。</p>
-      {{ form.clear_key.as_field_group }}
-    {% else %}<p>本机模型无需密钥时可留空。</p>{% endif %}
-    <div>{{ form.enabled.as_field_group }}</div>
-    <p>关闭后仍可手动测试连接。</p>
-    <div class="actions"><button>保存设置</button><button class="secondary" name="action" value="test">保存并测试连接</button></div>
-  </form>
-</section>
+<div class="narrow">
+  <div class="page-head">
+    <div class="page-head-main">
+      <p class="eyebrow">真实数据 · 账户与模型</p>
+      <h1>模型设置</h1>
+      <p class="lead">连接兼容 OpenAI 的云端服务或本机模型。保存并测试会向填写的接口发送 “Hi”，可能产生少量费用；不会发送简历或 JD。</p>
+    </div>
+  </div>
+  <section class="card">
+    <form method="post" data-probe class="form-card" data-dirty-check>
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      {{ form.base_url.as_field_group }}
+      {{ form.model.as_field_group }}
+      {{ form.api_key.as_field_group }}
+      {% if has_key %}
+        <p class="small">已加密保存密钥。留空沿用，更换接口时请重新输入或清除。</p>
+        {{ form.clear_key.as_field_group }}
+      {% else %}
+        <p class="small">本机模型无需密钥时可留空。</p>
+      {% endif %}
+      <div>{{ form.enabled.as_field_group }}</div>
+      <p class="small">关闭后仍可手动测试连接。</p>
+      <p class="small" data-dirty-note hidden>有未保存修改。</p>
+      <div class="actions">
+        <button class="btn" type="submit">保存设置</button>
+        <button class="btn" data-variant="outline" type="submit" name="action" value="test" data-busy-label="正在测试连接…">保存并测试连接</button>
+        <a class="btn" data-variant="ghost" href="{% url 'account_settings' %}">账户设置</a>
+      </div>
+    </form>
+  </section>
+  <section class="card-quiet" style="margin-top:16px">
+    <p class="small mb-0">演示中的终审与留存不会在真实账户中写入模拟结果；可在 <a href="{% url 'demo_dashboard' %}">完整流程演示</a> 中体验并查看边界说明。</p>
+  </section>
+</div>
 {% endblock %}

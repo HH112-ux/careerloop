@@ -8,6 +8,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
+from workspace.formstyles import style_form_fields
 from workspace.models import JobVersion, ModelConfig, SearchIntent, SourceRun
 from .intent import Conditions, Description, RULES, parse, scope, ticket
 from .jobs import evaluate, freshness, results, visible_jobs
@@ -113,7 +114,8 @@ def discover(request):
                     selected_state = "已有新版，需重新选择"
                 selected_result = evaluate(intent.conditions, selected.metadata)
     return render(request, "discover.html", {
-        "kind": "discover", "base": base, "description": description, "conditions": conditions,
+        "kind": "discover", "base": base, "description": style_form_fields(description),
+        "conditions": style_form_fields(conditions),
         "config": config, "ticket": ticket(config) if config else "",
         "granted": granted,
         "has_grant": ModelConfig.objects.filter(user=user).exclude(intent_scope="").exists(),

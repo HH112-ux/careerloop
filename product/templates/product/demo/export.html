@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}导出同版 PDF · {{ job.title }}{% endblock %}
+{% block content %}
+<div class="no-print">
+  {% include "partials/task_header.html" %}
+  <div class="stage-head">
+    <div>
+      <a class="back-link" href="{{ back_url }}">← 返回终审</a>
+      <p class="kicker">第 6 步 · 可导出的同版 PDF 内容</p>
+      <h2>{{ resume_title }}</h2>
+      <p class="stage-note">此内容只读，来自有效审批 {{ approval.id }}（终审于 {{ approval.approved_at }}）。它严格对应当前审批绑定的正文、JD 与事实版本，后续编辑不会改变这里。</p>
+    </div>
+    <div class="stage-actions">
+      <button type="button" class="btn" data-print>打印 / 另存为 PDF</button>
+      <a class="btn" data-variant="outline" href="{{ back_url }}">返回终审</a>
+    </div>
+  </div>
+  <div class="summary-bar">
+    <span class="status status-ok">审批有效 · {{ approval.id }}</span>
+    <span class="status">绑定正文第 {{ approval.resume_version }} 版</span>
+    <span class="status">JD 第 {{ approval.jd_version }} 版</span>
+    <span class="status">{{ facts|length }} 项引用事实</span>
+  </div>
+  {% if approval.acknowledged_conflict %}
+  <p class="small muted">审批时已确认岗位硬条件冲突：{{ approval.conflicts|join:"；" }}</p>
+  {% endif %}
+  <p class="small muted" style="margin-bottom:12px">演示适配器不生成真实服务器 PDF 文件；“打印 / 另存为 PDF”使用浏览器打印（已提供单栏 A4 打印样式）。</p>
+</div>
+
+<article class="print-sheet" aria-label="导出内容">
+  <header class="sheet-head">
+    <div class="between">
+      <h1>{{ resume_title }}</h1>
+      <span class="watermark">演示数据 · 虚构</span>
+    </div>
+    <p class="small">定向岗位：{{ job.title }} · {{ job.company }}</p>
+    <p class="small">审批编号 {{ approval.id }} · 终审 {{ approval.approved_at }} · 内容指纹 <span class="mono">{{ approval.content_hash }}</span></p>
+  </header>
+  <ol class="resume-lines">
+    {% for line in lines %}
+      <li class="resume-line"><span class="line-text">{{ line.text }}</span></li>
+    {% endfor %}
+  </ol>
+  <footer class="print-meta">
+    <p><strong>引用事实版本</strong></p>
+    {% for fact in facts %}
+      <p>{{ fact.code }} · v{{ fact.version }} · {{ fact.text }}</p>
+    {% empty %}
+      <p>未引用事实。</p>
+    {% endfor %}
+    <p style="margin-top:10px">CareerLoop 演示导出页：所有人物、公司、岗位与审批均为虚构演示数据，不构成真实投递材料。</p>
+  </footer>
+</article>
+
+<div class="no-print" style="margin-top:16px">
+  <a class="back-link" href="{{ back_url }}">← 返回终审</a>
+</div>
+{% endblock %}

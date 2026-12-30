@@ -1,0 +1,29 @@
+{% if flow.steps %}
+<section class="card task-head" data-size="sm" aria-label="当前任务">
+  <div class="task-context">
+    <div class="task-context-main">
+      <p class="task-title"><span class="task-kicker">当前任务</span>{{ flow.task.resume_label }} <span class="task-x" aria-hidden="true">×</span> <span class="task-job">{{ flow.task.job_label }}</span></p>
+    </div>
+    <div class="task-progress">
+      <span class="task-progress-text">已完成 {{ flow.task.completed }} / {{ flow.task.total }} 步</span>
+    </div>
+  </div>
+  <div class="stepper-wrap">
+    <ol class="stepper">
+      {% for step in flow.steps %}
+      <li class="step-item{% if step.is_active %} is-current{% endif %}" data-status="{{ step.status }}" data-step="{{ step.key }}">
+        <a class="step-link" href="{{ step.url }}"{% if step.is_active %} aria-current="step"{% endif %}>
+          <span class="step-top">
+            <span class="step-mark" aria-hidden="true">{% if step.status == 'done' %}✓{% elif step.status == 'needs' %}!{% elif step.status == 'current' %}→{% else %}·{% endif %}</span>
+            <span class="step-num">{{ step.number }}</span>
+            <span class="step-state">{{ step.status_label }}</span>
+          </span>
+          <span class="step-label">{{ step.label }}</span>
+          <span class="step-summary">{{ step.summary }}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>
+{% endif %}

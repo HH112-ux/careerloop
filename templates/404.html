@@ -1,0 +1,15 @@
+{% extends "base_public.html" %}
+{% block title %}页面不存在{% endblock %}
+{% block content %}
+<div class="narrow">
+  <section class="card">
+    <p class="eyebrow">404</p>
+    <h1>找不到这个页面</h1>
+    <p>链接可能已失效，或者对应的内容已被删除。演示中的删除会让旧链接不再提供材料。</p>
+    <div class="actions">
+      <a class="btn" href="{% url 'demo_dashboard' %}">打开完整流程演示</a>
+      <a class="btn" data-variant="outline" href="{% url 'dashboard' %}">返回工作台</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

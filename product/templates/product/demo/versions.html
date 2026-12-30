@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}版本与提醒 · 演示{% endblock %}
+{% block content %}
+{% include "partials/task_header.html" %}
+<div class="stage-head">
+  <div>
+    <p class="kicker">版本与提醒</p>
+    <h1>每个岗位独立保留按岗版本</h1>
+    <p class="stage-note">正文、提案决定与审批按岗位分别保存，跨岗不自动同步。审批有效且正文未改动时才能导出同版 PDF。</p>
+  </div>
+  <div class="stage-actions">
+    <a class="btn" data-variant="outline" href="{% url 'demo_todos' %}">待办与提醒</a>
+    <a class="btn" data-variant="outline" href="{% url 'demo_retention' %}">留存与删除</a>
+    <a class="btn" data-variant="outline" href="{% url 'demo_scenarios' %}">异常演练</a>
+  </div>
+</div>
+
+<div class="summary-bar">
+  <span class="status">按岗版本 {{ counts.total }}</span>
+  <span class="status status-ok">有效审批 {{ counts.approved }}</span>
+  <span class="status {% if counts.needs_review %}status-danger{% endif %}">需复核 {{ counts.needs_review }}</span>
+  <span class="status">尚无按岗版本 {{ jobs_without|length }}</span>
+</div>
+
+<section class="stack" aria-labelledby="versions-title">
+  <h2 id="versions-title" class="sr-only">按岗版本列表</h2>
+  {% for row in rows %}
+  <article class="card panel">
+    <div class="panel-head">
+      <div>
+        <h3>{{ row.job.title }} · {{ row.job.company }}</h3>
+        <p class="small muted">{{ row.resume_title }} · 已保存第 {{ row.saved_version }} 版 · {{ row.saved_at }}{% if row.dirty %} · 有未保存草稿{% endif %}{% if row.pending %} · {{ row.pending }} 条提案待处理{% endif %}</p>
+      </div>
+      <div class="row-actions">
+        <a class="btn" data-variant="outline" data-size="sm" href="{{ row.match_url }}">匹配</a>
+        <a class="btn" data-variant="outline" data-size="sm" href="{{ row.workspace_url }}">改写</a>
+        <a class="btn" data-variant="outline" data-size="sm" href="{{ row.review_url }}">终审</a>
+        {% if row.approval.valid %}<a class="btn" data-size="sm" href="{{ row.export_url }}">导出同版 PDF</a>{% endif %}
+      </div>
+    </div>
+    <div class="summary-bar tight">
+      <span class="status {% if row.status_tone == 'success' %}status-ok{% elif row.status_tone == 'danger' %}status-danger{% else %}status-warn{% endif %}">版本：{{ row.status_label }}</span>
+      <span class="status {% if row.approval.valid %}status-ok{% elif row.approval.exists %}status-danger{% endif %}">{{ row.approval.status_label }}{% if row.approval.id %} · {{ row.approval.id }}{% endif %}</span>
+      <span class="status">匹配：{{ row.match_label }}</span>
+    </div>
+    {% if row.approval.exists and not row.approval.valid %}
+      <p class="notice-line danger">{{ row.approval.invalid_reason }}</p>
+    {% endif %}
+    <div class="split-2">
+      <div>
+        <h4 class="subhead">保存历史</h4>
+        {% for entry in row.version_history %}
+          <div class="version-row">
+            <span><strong>{{ entry.label }}</strong> · {{ entry.note }}</span>
+            <span class="small muted">{{ entry.status_label }}</span>
+          </div>
+        {% empty %}<p class="small muted">暂无保存记录。</p>{% endfor %}
+      </div>
+      <div>
+        <h4 class="subhead">审批记录</h4>
+        {% for entry in row.approval_history %}
+          <div class="version-row">
+            <span><strong>{{ entry.id }}</strong> · 正文第 {{ entry.resume_version }} 版{% if entry.invalid_reason %} · {{ entry.invalid_reason }}{% endif %}</span>
+            <span class="small muted">{{ entry.status_label }}</span>
+          </div>
+        {% empty %}<p class="small muted">尚未终审。</p>{% endfor %}
+      </div>
+    </div>
+    <div class="panel-foot">
+      <a class="btn" data-variant="outline" data-size="sm" href="{{ row.preview_url }}">预览</a>
+      <a class="btn" data-variant="ghost" data-size="sm" href="{{ row.job_url }}">JD 与解析</a>
+      <a class="btn btn-danger-outline" data-variant="outline" data-size="sm" style="margin-left:auto" href="{{ row.delete_url }}">删除此按岗版本…</a>
+    </div>
+  </article>
+  {% empty %}
+  <section class="card panel empty-panel">
+    <h2>还没有按岗版本</h2>
+    <p>选定目标岗位并开始改写后，会按岗位建立独立版本。</p>
+    <a class="btn" href="{% url 'demo_discover' %}">找目标岗位</a>
+  </section>
+  {% endfor %}
+</section>
+
+{% if jobs_without %}
+<section class="card panel compact-panel" aria-labelledby="without-title">
+  <div class="panel-head">
+    <h2 id="without-title">尚未建立按岗版本的岗位</h2>
+    <span class="small muted">{{ jobs_without|length }} 个</span>
+  </div>
+  {% for item in jobs_without %}
+  <div class="list-row static">
+    <span><strong>{{ item.job.title }} · {{ item.job.company }}</strong></span>
+    <span class="row-actions">
+      <a class="btn" data-variant="outline" data-size="sm" href="{{ item.match_url }}">去匹配</a>
+      <a class="btn" data-variant="outline" data-size="sm" href="{{ item.workspace_url }}">打开改写工作台</a>
+    </span>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

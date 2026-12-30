@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}确认真实经历 · 演示{% endblock %}
+{% block content %}
+{% include "partials/task_header.html" %}
+<div class="stage-head">
+  <div>
+    <p class="kicker">第 2 步 · 确认真实经历</p>
+    <h1>只确认你真实做过的经历</h1>
+    <p class="stage-note">待确认草稿不会成为匹配依据。逐项核对后确认；确认过的事实还要在目标岗位里显式选用，才会被引用。</p>
+  </div>
+  <div class="stage-actions">
+    <a class="btn" data-variant="outline" href="{% url 'demo_resumes' %}">查看简历原稿</a>
+    <a class="btn" data-variant="outline" href="{{ add_url }}">手动补充一条</a>
+  </div>
+</div>
+
+<div class="summary-bar">
+  <span class="status status-warn">待确认 {{ counts.pending }} 项</span>
+  <span class="status status-ok">已确认 {{ counts.confirmed }} 项</span>
+  {% if counts.conflict %}<span class="status status-danger">矛盾待核对 {{ counts.conflict }} 项</span>{% endif %}
+  <span class="small muted">共 {{ counts.total }} 项</span>
+</div>
+
+{% if counts.conflict %}
+<div class="alert alert-warning" role="alert">
+  <span class="alert-icon" aria-hidden="true">!</span>
+  <div>
+    <strong>有 {{ counts.conflict }} 项矛盾草稿（与已确认的经历说法冲突）：</strong>
+    系统不会替你选一个。请打开草稿修正或删除；这不妨碍你先处理其他待确认经历。
+  </div>
+</div>
+{% endif %}
+
+{% if facts %}
+<section class="card panel" aria-labelledby="pending-title">
+  <div class="panel-head">
+    <h2 id="pending-title">待确认</h2>
+    <span class="small muted">核对无误后再确认</span>
+  </div>
+  {% for fact in facts %}{% if fact.status != "confirmed" %}
+  <article class="fact-row{% if fact.conflict %} fact-conflict{% endif %}">
+    <div class="fact-row-main">
+      <div class="fact-meta">
+        <span class="status {% if fact.conflict %}status-danger{% else %}status-warn{% endif %}">{{ fact.status_label }}{% if fact.conflict %} · 材料矛盾{% endif %}</span>
+        <span class="small muted">{{ fact.category }} · 第 {{ fact.version }} 版 · {{ fact.origin }}</span>
+      </div>
+      <p class="fact-text">{{ fact.text }}</p>
+      {% if fact.conflict %}
+        <p class="small fact-source">与{{ fact.conflict.note }} 对照：{{ fact.conflict.code }}「{{ fact.conflict.text }}」</p>
+      {% else %}
+        <p class="small fact-source">来源：{% if fact.source_title %}{{ fact.source_title }} · 第 {{ fact.source_version }} 版{% if fact.line %} · 第 {{ fact.line }} 行{% endif %}{% else %}用户手动补充{% endif %}</p>
+      {% endif %}
+    </div>
+    <div class="fact-row-actions">
+      <a class="btn" data-variant="outline" data-size="sm" href="{{ fact.url }}">查看与核对</a>
+      {% if not fact.conflict %}
+      <form method="post" action="{% url 'demo_fact_action' fact.id %}" class="inline-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="confirm">
+        <input type="hidden" name="next" value="list">
+        <button type="submit" class="btn" data-size="sm">确认这条经历</button>
+      </form>
+      {% endif %}
+    </div>
+  </article>
+  {% endif %}{% endfor %}
+</section>
+
+<section class="card panel" aria-labelledby="confirmed-title">
+  <div class="panel-head">
+    <h2 id="confirmed-title">已确认</h2>
+    <span class="small muted">可在目标岗位中显式选用</span>
+  </div>
+  {% for fact in facts %}{% if fact.status == "confirmed" %}
+  <article class="fact-row">
+    <div class="fact-row-main">
+      <div class="fact-meta">
+        <span class="status status-ok">{{ fact.status_label }}</span>
+        <span class="small muted">{{ fact.category }} · 第 {{ fact.version }} 版 · {{ fact.origin }}</span>
+      </div>
+      <p class="fact-text">{{ fact.text }}</p>
+      <p class="small fact-source">已选用岗位：{% if fact.selected_names %}{{ fact.selected_names|join:"、" }}{% else %}尚未显式选用{% endif %}</p>
+    </div>
+    <div class="fact-row-actions">
+      <a class="btn" data-variant="outline" data-size="sm" href="{{ fact.url }}">查看详情</a>
+    </div>
+  </article>
+  {% endif %}{% endfor %}
+</section>
+{% else %}
+<section class="card panel empty-panel">
+  <h2>还没有经历事实</h2>
+  <p>先放入简历，系统会提取待确认草稿；也可以手动补充一条真实做过的事。</p>
+  <div class="stage-actions">
+    <a class="btn" href="{% url 'demo_resumes' %}">去放入简历</a>
+    <a class="btn" data-variant="outline" href="{{ add_url }}">手动补充一条</a>
+  </div>
+</section>
+{% endif %}
+
+{% if selection_rows %}
+<section class="card panel compact-panel" aria-labelledby="selection-title">
+  <div class="panel-head">
+    <h2 id="selection-title">按岗位显式选用情况</h2>
+    <span class="small muted">跨岗不自动同步</span>
+  </div>
+  {% for row in selection_rows %}
+  <div class="list-row static">
+    <span><strong>{{ row.job.title }} · {{ row.job.company }}</strong><small>已选用：{% if row.selected %}{{ row.selected|join:"、" }}{% else %}尚未选用任何事实{% endif %}</small></span>
+    <a class="small" href="{{ row.url }}">查看该岗匹配 →</a>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% url 'demo_resumes' as resumes_url %}
+{% url 'demo_discover' as discover_url %}
+{% if jobs %}
+  {% include "partials/flow_footer.html" with prev_label="放入现有简历" prev_url=resumes_url next_label="下一步：选定目标岗位" next_url=discover_url next_note="确认真实经历后，选择一个目标岗位看匹配与证据缺口。" %}
+{% else %}
+  {% include "partials/flow_footer.html" with prev_label="放入现有简历" prev_url=resumes_url next_label="下一步：选定目标岗位" next_url=discover_url next_note="确认经历后，下一步可载入示例岗位或手贴 JD。" %}
+{% endif %}
+{% endblock %}

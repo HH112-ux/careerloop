@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}留存与删除 · 演示{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="page-head-main">
+    <p class="eyebrow">演示数据 · 留存计时与清理</p>
+    <h1>留存与删除</h1>
+    <p class="lead">在线副本默认留存 90 天。只有主动编辑、明确复用或续留才重算计时；查看不重置。到期前 7 天与 1 天提醒两次，续留后重新计时 90 天。</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn" data-variant="outline" href="{% url 'demo_todos' %}">待办与提醒</a>
+    <a class="btn btn-danger-outline" data-variant="outline" href="{{ account_delete_url }}">删除整个演示账户…</a>
+  </div>
+</div>
+
+{% if due_count %}
+<div class="alert alert-warning" role="status">
+  <span class="alert-icon" aria-hidden="true">!</span>
+  <div><strong>{{ due_count }} 项留存已到提醒期：</strong>查看不会重置计时；如仍需保留，请在到期前主动续留；不续留将到期删除在线副本并使引用审批失效。</div>
+</div>
+{% endif %}
+
+<section class="stack" aria-labelledby="retention-list-title">
+  <h2 id="retention-list-title" class="sr-only">留存记录</h2>
+  {% for item in items %}
+  <article class="card timer-card" data-tone="{% if item.days_left <= 1 and item.status != 'deleted' %}danger{% elif item.days_left <= 7 and item.status != 'deleted' %}warning{% endif %}">
+    <div class="timer-head">
+      <div>
+        <div class="cluster" style="margin-bottom:4px">
+          <span class="badge badge-gray badge-no-dot">{{ item.type }}</span>
+          <span class="badge badge-{{ item.status_tone }}">{{ item.status_label }}</span>
+          {% if item.target_url %}<a class="small" href="{{ item.target_url }}">{{ item.target_label }} →</a>{% endif %}
+        </div>
+        <h3>{{ item.name }}</h3>
+        <div class="small muted">最近活跃 {{ item.last_active }} · 到期 {{ item.expires }} · {{ item.timer_note }}</div>
+      </div>
+      <div class="timer-days" style="text-align:right">
+        {% if item.status == "deleted" %}—{% else %}{{ item.days_left }}<small>天后到期</small>{% endif %}
+      </div>
+    </div>
+    <div class="grid-2" style="margin-top:12px;align-items:center">
+      <div>
+        <ul class="reminder-list">
+          {% for reminder in item.reminders %}
+            <li>
+              <span class="badge badge-{{ reminder.status_tone }} badge-no-dot">{{ reminder.status_label }}</span>
+              {{ reminder.label }}（到期前 {{ reminder.day }} 天）
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% if item.status != "deleted" %}
+      <div class="cluster" style="justify-content:flex-end">
+        <form method="post" action="{{ item.renew_url }}" class="inline-form">
+          {% csrf_token %}
+          <button type="submit" class="btn" data-size="sm">续留 90 天</button>
+        </form>
+        {% if item.delete_url %}
+          <a class="btn btn-danger-outline" data-variant="outline" data-size="sm" href="{{ item.delete_url }}">删除…</a>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </article>
+  {% empty %}
+  <div class="empty-state">
+    <h2>当前没有留存记录</h2>
+    <p>导入原稿、建立事实或按岗版本后，会在这里显示 90 天计时与到期提醒。</p>
+  </div>
+  {% endfor %}
+</section>
+
+<section class="card" style="margin-top:24px" aria-labelledby="deletions-title">
+  <div class="card-head">
+    <div>
+      <h2 id="deletions-title">删除与到期记录</h2>
+      <p class="card-note">到期自动删除与用户确认删除都会留痕；旧链接不再提供已删内容。</p>
+    </div>
+  </div>
+  {% for entry in deletions %}
+    <div class="between" style="padding:10px 0;border-bottom:1px solid var(--line)">
+      <div>
+        <strong>{{ entry.name }}</strong>
+        <div class="small muted">{{ entry.detail }}</div>
+      </div>
+      <div style="text-align:right">
+        <span class="badge badge-{{ entry.tone }} badge-no-dot">{{ entry.time }}</span>
+      </div>
+    </div>
+  {% empty %}
+    <p class="small muted">暂无删除记录。</p>
+  {% endfor %}
+</section>
+
+<section class="card-quiet" style="margin-top:18px">
+  <p class="small mb-2">演示仅清除当前浏览器会话中的虚构数据；真实 M7 自动留存、到期清理与备份隔离尚未接入后端。</p>
+  <a class="small" href="{{ account_delete_url }}">查看删除整个演示账户的影响 →</a>
+</section>
+{% endblock %}

@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% block title %}终审与导出 · {{ job.title }}{% endblock %}
+{% block content %}
+{% include "partials/task_header.html" %}
+<div class="stage-head">
+  <div>
+    <p class="kicker">第 6 步 · 终审、导出并保留版本</p>
+    <h1>{{ job.title }} · {{ job.company }}</h1>
+    <p class="stage-note">终审会把审批绑定到当前正文、JD 版本与引用事实版本。审批有效后导出的 PDF 内容与审批严格一致；后续任何编辑都会让旧审批失效。</p>
+  </div>
+  <div class="stage-actions">
+    <a class="btn" data-variant="outline" href="{{ workspace_url }}">返回改写审核</a>
+    <a class="btn" data-variant="outline" href="{{ preview_url }}">预览已保存正文</a>
+  </div>
+</div>
+
+{% if progress.dirty %}
+<div class="alert alert-danger" role="alert">
+  <span class="alert-icon" aria-hidden="true">!</span>
+  <div><strong>有未保存的修改：</strong>当前草稿尚未形成新版本，不能终审或导出。请先回到改写工作台保存。</div>
+</div>
+{% endif %}
+
+{% if blockers %}
+<section class="card panel blocked-panel" aria-labelledby="blockers-title">
+  <div class="panel-head">
+    <h2 id="blockers-title">还不能终审 · 需要先处理 {{ blockers|length }} 项</h2>
+  </div>
+  {% for blocker in blockers %}
+  <div class="blocker-row">
+    <div>
+      <strong>{{ blocker.title }}</strong>
+      <p class="small muted">{{ blocker.detail }}</p>
+    </div>
+    <a class="btn" data-size="sm"{% if not forloop.first %} data-variant="outline"{% endif %} href="{{ blocker.url }}">{{ blocker.label }}</a>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if approval.valid %}
+<section class="card panel approval-valid" aria-labelledby="approval-title">
+  <div class="panel-head">
+    <h2 id="approval-title">审批有效 · {{ approval.id }}</h2>
+    <span class="status status-ok">已终审</span>
+  </div>
+  <dl class="kv">
+    <dt>绑定正文</dt><dd>第 {{ approval.resume_version }} 版 · 内容指纹 <span class="mono">{{ approval.content_hash }}</span></dd>
+    <dt>绑定 JD</dt><dd>第 {{ approval.jd_version }} 版 · {{ job.title }} · {{ job.company }}</dd>
+    <dt>引用事实</dt><dd>{{ approval.fact_versions|length }} 项{% if approval.fact_versions %}：{% for fact in approval.fact_versions %}{{ fact.code }} v{{ fact.version }}{% if not forloop.last %}、{% endif %}{% endfor %}{% endif %}</dd>
+    <dt>终审时间</dt><dd>{{ approval.approved_at }}</dd>
+    {% if approval.acknowledged_conflict %}
+    <dt>已确认冲突</dt><dd class="small">审批时已确认岗位硬条件冲突：{{ approval.conflicts|join:"；" }}</dd>
+    {% endif %}
+  </dl>
+  <div class="approval-actions">
+    {% if allowed %}
+      <a class="btn" data-size="lg" href="{{ export_url }}">导出同版 PDF <span aria-hidden="true">→</span></a>
+    {% else %}
+      <span class="small text-danger">{{ export_reason }}</span>
+    {% endif %}
+    <form method="post" action="{{ invalidate_url }}" class="inline-form" data-confirm="这会模拟依赖变化让当前有效审批失效，用于演练重新终审；继续？">
+      {% csrf_token %}
+      <button type="submit" class="btn" data-variant="ghost" data-size="sm">模拟依赖变更使审批失效</button>
+    </form>
+  </div>
+</section>
+{% elif approval.exists %}
+<div class="alert alert-danger" role="alert">
+  <span class="alert-icon" aria-hidden="true">!</span>
+  <div><strong>旧审批 {{ approval.id }} 已失效：</strong>{{ approval.invalid_reason|default:"依赖内容发生变化，需要重新终审。" }} 旧审批不能继续用于导出。</div>
+</div>
+{% endif %}
+
+{% if not approval.valid and not blockers %}
+<section class="card panel approval-form" aria-labelledby="approve-title">
+  <div class="panel-head">
+    <h2 id="approve-title">{% if approval.exists %}重新终审{% else %}确认终审{% endif %}</h2>
+    <span class="small muted">核对以下绑定内容后再确认</span>
+  </div>
+  {% if no_change_reason %}
+  <p class="notice-line">{{ no_change_reason }}</p>
+  {% endif %}
+  <dl class="kv">
+    <dt>正文</dt><dd>第 {{ dependencies.resume.saved_version }} 版 · {{ dependencies.resume.title }}（保存于 {{ dependencies.resume.saved_at }}）</dd>
+    <dt>岗位 JD</dt><dd>第 {{ dependencies.job.jd_version }} 版 · {{ dependencies.job.title }} · {{ dependencies.job.company }}（{{ dependencies.job.source_type }} · {{ dependencies.job.source_status }}）</dd>
+    <dt>引用事实</dt>
+    <dd>{% for fact in dependencies.facts %}{{ fact.code }} v{{ fact.version }}「{{ fact.text }}」{% if not forloop.last %}；{% endif %}{% empty %}<span class="small muted">未引用事实</span>{% endfor %}</dd>
+    <dt>匹配报告</dt><dd>{{ dependencies.match.status_label }} · 第 {{ dependencies.match.run }} 次分析（{{ dependencies.match.ran_at|default:"尚未分析" }}）</dd>
+  </dl>
+
+  {% if conflicts %}
+  <div class="conflict-box" role="group" aria-labelledby="conflict-title">
+    <h3 id="conflict-title">岗位硬条件冲突需要你确认（{{ conflicts|length }} 项）</h3>
+    {% for conflict in conflicts %}
+      <p class="conflict-line"><strong>{{ conflict.label }}：</strong>{{ conflict.evidence }}</p>
+    {% endfor %}
+    <p class="small muted">冲突不会被伪装成匹配。只有你在下方明确确认后，才能继续终审。</p>
+  </div>
+  {% endif %}
+
+  <form method="post" action="{{ approve_url }}" class="approve-form">
+    {% csrf_token %}
+    {% if conflicts %}
+    <label class="checkbox-row">
+      <input type="checkbox" name="ack_conflict" value="1" required class="input">
+      <span>我已核对以上岗位硬条件冲突，仍要为这份简历确认终审</span>
+    </label>
+    {% endif %}
+    <div class="approval-actions">
+      <button type="submit" class="btn" data-size="lg">{% if approval.exists %}重新终审并生效{% else %}确认终审并生效{% endif %} <span aria-hidden="true">→</span></button>
+      <span class="small muted">确认后可在本页导出同版 PDF。</span>
+    </div>
+  </form>
+</section>
+{% endif %}
+
+<section class="card panel" aria-labelledby="saved-lines-title">
+  <div class="panel-head">
+    <h2 id="saved-lines-title">已保存正文 · 第 {{ progress.saved_version }} 版</h2>
+    <span class="status {% if progress.status == 'approved' %}status-ok{% elif progress.status == 'needs_review' %}status-danger{% else %}status-warn{% endif %}">{{ progress.status_label }}</span>
+  </div>
+  <div class="doc-body lined">
+    <ol class="resume-lines">
+      {% for line in lines %}
+      <li class="resume-line"><span class="line-num" aria-hidden="true">{{ line.number }}</span><span class="line-text">{{ line.text }}</span></li>
+      {% empty %}
+      <li class="resume-line"><span class="line-text">（暂无正文）</span></li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>
+
+<div class="split-layout">
+  <section class="card panel" aria-labelledby="history-title">
+    <div class="panel-head">
+      <h2 id="history-title">审批记录</h2>
+      <span class="small muted">{{ approval_history|length }} 条</span>
+    </div>
+    {% for entry in approval_history %}
+    <div class="list-row static">
+      <span>
+        <strong>{{ entry.id }}</strong>
+        <small>正文第 {{ entry.resume_version }} 版 · 终审 {{ entry.approved_at }}{% if entry.invalid_reason %} · {{ entry.invalid_reason }}{% endif %}</small>
+      </span>
+      <span class="status {% if entry.status == 'valid' %}status-ok{% else %}status-danger{% endif %}">{{ entry.status_label }}</span>
+    </div>
+    {% empty %}
+    <p class="empty-line">尚未终审。终审后会在这里保留每次审批与失效记录。</p>
+    {% endfor %}
+  </section>
+
+  <section class="card panel" aria-labelledby="deps-title">
+    <div class="panel-head"><h2 id="deps-title">依赖内容</h2></div>
+    <dl class="kv small">
+      <dt>岗位</dt><dd>{{ dependencies.job.title }} · {{ dependencies.job.company }} · JD 第 {{ dependencies.job.jd_version }} 版</dd>
+      <dt>岗位来源</dt><dd>{{ dependencies.job.source_type }} · {{ dependencies.job.source_status }}</dd>
+      <dt>简历正文</dt><dd>{{ dependencies.resume.title }} · 第 {{ dependencies.resume.saved_version }} 版</dd>
+      <dt>引用事实</dt><dd>{% for fact in dependencies.facts %}{{ fact.code }} v{{ fact.version }}{% if not forloop.last %}、{% endif %}{% empty %}无{% endfor %}</dd>
+    </dl>
+    <p class="panel-note small muted">演示适配器不生成真实服务器 PDF 文件；“导出同版 PDF”页提供浏览器打印 / 另存为 PDF 样式。</p>
+  </section>
+</div>
+
+{% if approval.valid and allowed %}
+{% include "partials/flow_footer.html" with prev_label="审核逐条改写" prev_url=workspace_url next_label="下一步：导出同版 PDF" next_url=export_url next_primary=1 next_note="导出页只读展示与审批绑定一致的正文与事实版本。" %}
+{% else %}
+{% include "partials/flow_footer.html" with prev_label="审核逐条改写" prev_url=workspace_url next_label="导出同版 PDF" next_url="" next_note="审批有效后才能导出同版 PDF。" %}
+{% endif %}
+{% endblock %}

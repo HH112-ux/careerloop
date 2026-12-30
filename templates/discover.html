@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% block title %}自动找岗{% endblock %}
 {% block content %}
-<div class="heading">
+<div class="between">
   <div><h1>自动找岗</h1><p>查询国内招聘平台（实习僧、BOSS 直聘）与瑞典 JobSearch 样例中的在招岗位。</p></div>
-  <a class="button secondary" href="{% url 'new_job' %}">粘贴已有 JD</a>
+  <a class="btn" data-variant="outline" href="{% url 'new_job' %}">粘贴已有 JD</a>
 </div>
-<details class="panel search" {% if editing %}open{% endif %}>
+<details class="card panel search" {% if editing %}open{% endif %}>
   <summary>求职意向与筛选条件{% if intent %} · 修改后重新确认{% endif %}</summary>
-  <form method="post" data-conditions>{% csrf_token %}
+  <form method="post" class="form-card" data-conditions>{% csrf_token %}
     <input type="hidden" name="base" value="{{ base }}">
     <input type="hidden" name="ticket" value="{{ ticket }}">
     {{ description.non_field_errors }}
@@ -15,12 +15,12 @@
     {% if config %}
       <p>仅向 {{ config.base_url }}（{{ config.model }}）发送意向文字，用于解析条件。请勿填写个人资料或联系方式。</p>
       {% if granted %}<small>意向解析已授权</small>{% else %}{{ description.consent.as_field_group }}{% endif %}
-      <div class="actions"><button name="action" value="parse" class="secondary" formnovalidate>解析意向</button></div>
+      <div class="actions"><button name="action" value="parse" class="btn" data-variant="outline" formnovalidate>解析意向</button></div>
     {% else %}
       <a href="{% url 'settings' %}">设置并启用模型</a> 后可自动解析，也可直接填写下方条件。
     {% endif %}
     {% if has_grant %}
-      <button class="subtle" name="action" value="revoke" formnovalidate>撤回意向解析授权</button>
+      <button class="btn" data-variant="outline" name="action" value="revoke" formnovalidate>撤回意向解析授权</button>
       <small>不删除本地资料，也无法追回已发内容。</small>
     {% endif %}
     <hr>
@@ -41,19 +41,19 @@
       {% endif %}
     {% endfor %}
     <p data-no-hard hidden>未设硬条件，将直接按偏好排序。</p>
-    <div class="actions"><button name="action" value="confirm">确认条件并找岗</button>
+    <div class="actions"><button class="btn" name="action" value="confirm">确认条件并找岗</button>
       <small>仅向招聘源发送所选主题、城市与条数，不发送简历或个人资料。启用调度进程后，每 6 小时刷新。</small></div>
   </form>
 </details>
 
 {% if intent %}
-<section class="panel">
-  <div class="heading">
+<section class="card panel">
+  <div class="between">
     <div><h2>{{ intent.conditions.topic|default:"不限主题" }} · 已确认条件 #{{ intent.pk }}</h2>
     <p>{{ intent.description }}</p>
     {% if not hard %}<span class="badge">未设硬条件</span> 按偏好排序{% endif %}</div>
     <form method="post">{% csrf_token %}<input type="hidden" name="base" value="{{ base }}">
-      <button class="secondary" name="action" value="refresh">检查到期刷新</button>
+      <button class="btn" data-variant="outline" name="action" value="refresh">检查到期刷新</button>
     </form>
   </div>
   {% for run in runs %}
@@ -77,8 +77,8 @@
     <summary>{{ label }} · {{ items|length }}</summary>
     {% for item in items %}
       {% with job=item.job v=item.v %}
-      <article class="panel">
-        <div class="heading">
+      <article class="card panel">
+        <div class="between">
           <div>
             <small>{{ v.company }} ／ {{ v.metadata.city|default:"地点未知" }}</small>
             <h2><a href="{% url 'job_version' job.pk v.number %}">{{ v.title }}</a></h2>
@@ -87,10 +87,10 @@
           <form method="post">{% csrf_token %}
             <input type="hidden" name="base" value="{{ base }}"><input type="hidden" name="job" value="{{ job.pk }}">
             <input type="hidden" name="version" value="{{ v.pk }}">
-            <button name="action" value="select" class="secondary">{% if v.pk == intent.selected_id %}已选此岗{% else %}选此岗位{% endif %}</button>
+            <button name="action" value="select" class="btn" data-variant="outline">{% if v.pk == intent.selected_id %}已选此岗{% else %}选此岗位{% endif %}</button>
           </form>
           {% else %}
-          <button class="secondary" disabled>分析未获准，不可选</button>
+          <button class="btn" data-variant="outline" disabled>分析未获准，不可选</button>
           {% endif %}
         </div>
         {% if item.cached %}<span class="badge">缓存 · {{ job.verified_at|date:"m-d H:i:s" }}</span>{% endif %}

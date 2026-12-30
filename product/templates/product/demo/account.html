@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}账户与授权 · 演示{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="page-head-main">
+    <p class="eyebrow">演示账户 · 虚构人物林舟</p>
+    <h1>账户与授权</h1>
+    <p class="lead">{{ account.headline }} · {{ account.email }}。以下模型连接、授权与账户数据全部为虚构演示内容，不发起真实网络请求。</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn" data-variant="outline" href="{{ retention_url }}">留存与删除</a>
+    <a class="btn" data-variant="outline" href="{% url 'account_settings' %}">真实账户设置</a>
+  </div>
+</div>
+
+<section class="metric-row" aria-label="演示账户统计">
+  {% for metric in account.metrics %}
+    <div class="card metric"><div class="metric-value">{{ metric.value }}</div><div class="metric-label">{{ metric.label }}</div><div class="metric-note">{{ metric.note }}</div></div>
+  {% endfor %}
+</section>
+
+<div class="grid-sidebar" style="margin-top:20px">
+  <div class="stack">
+    <section class="card" aria-labelledby="consents-title">
+      <div class="card-head">
+        <div>
+          <h2 id="consents-title">模型处理授权</h2>
+          <p class="card-note">每项授权写清接收方、用途与字段范围。撤回后停止后续发送、排队与失败重试；本地资料保留，已发送内容无法追回。更改模型接收方会让所有有效授权需要重新授权。</p>
+        </div>
+      </div>
+      {% for consent in consents %}
+      <article class="card consent-card" data-active="{% if consent.active %}true{% else %}false{% endif %}" style="margin-top:10px">
+        <div class="between">
+          <strong>{{ consent.purpose }}</strong>
+          <span class="badge badge-{{ consent.status_tone }}">{{ consent.status_label }}</span>
+        </div>
+        <dl class="kv" style="margin-top:10px">
+          <dt>接收方</dt><dd>{{ consent.receiver }}</dd>
+          <dt>字段范围</dt><dd>{{ consent.fields }}</dd>
+          <dt>授权时间</dt><dd>{{ consent.granted_at }}{% if consent.revoked_at %} · 撤回于 {{ consent.revoked_at }}{% endif %}</dd>
+        </dl>
+        <form method="post" action="{{ consent.url }}" style="margin-top:10px">
+          {% csrf_token %}
+          {% if consent.active %}
+            <input type="hidden" name="action" value="revoke">
+            <button type="submit" class="btn" data-variant="outline" data-size="sm">撤回授权</button>
+            <span class="small muted" style="margin-left:8px">撤回后相关解析、匹配或改写会被阻止并说明原因。</span>
+          {% else %}
+            <input type="hidden" name="action" value="grant">
+            <button type="submit" class="btn" data-size="sm">重新授权</button>
+            <span class="small muted" style="margin-left:8px">接收方、用途与字段范围保持不变。</span>
+          {% endif %}
+        </form>
+      </article>
+      {% empty %}
+        <div class="sticky-note">当前没有任何模型处理授权，所有演示 AI 操作都会被阻止并提示原因。</div>
+      {% endfor %}
+    </section>
+
+    <section class="card" aria-labelledby="consent-log-title">
+      <h2 id="consent-log-title">授权与发送日志</h2>
+      {% for entry in consent_log %}
+        <div class="between" style="padding:9px 0;border-bottom:1px solid var(--line)">
+          <div>
+            <strong>{{ entry.event }} · {{ entry.scope }}</strong>
+            <div class="small muted">{{ entry.result }} · {{ entry.time }}</div>
+          </div>
+          <span class="badge badge-{{ entry.tone }} badge-no-dot">日志</span>
+        </div>
+      {% empty %}
+        <p class="small muted">暂无日志。</p>
+      {% endfor %}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card" aria-labelledby="model-title">
+      <div class="card-head">
+        <h2 id="model-title">BYO 模型（演示端点）</h2>
+        <span class="badge {% if model.enabled %}badge-success{% else %}badge-neutral{% endif %}">{% if model.enabled %}已启用{% else %}已停用{% endif %}</span>
+      </div>
+      <dl class="kv">
+        <dt>接口地址</dt><dd class="mono">{{ model.base_url }}</dd>
+        <dt>模型</dt><dd class="mono">{{ model.model }}</dd>
+        <dt>连接状态</dt><dd>
+          {% if model.test_status == "success" %}<span class="badge badge-success">测试通过</span>
+          {% elif model.test_status == "error" %}<span class="badge badge-danger">测试失败</span>
+          {% else %}<span class="badge badge-warning">尚未测试</span>{% endif %}
+        </dd>
+        <dt>最近测试</dt><dd>{{ model.tested_at|default:"尚未测试" }}</dd>
+      </dl>
+      {% if model.test_message %}<p class="small" style="margin-top:8px">{{ model.test_message }}</p>{% endif %}
+      <form method="post" action="{{ model_test_url }}" style="margin-top:10px">
+        {% csrf_token %}
+        <button type="submit" class="btn" data-variant="outline" data-size="sm" {% if not model.enabled %}disabled{% endif %}>测试连接（演示，不发网络请求）</button>
+      </form>
+      <details style="margin-top:12px">
+        <summary>修改演示模型配置</summary>
+        <div class="details-body">
+          <form method="post" action="{{ model_url }}" class="form-card" data-dirty-check>
+            {% csrf_token %}
+            <div class="field">
+              <label for="id_base_url">接口地址（http 仅限本机）</label>
+              <input id="id_base_url" name="base_url" type="url" value="{{ model.base_url }}" required class="input">
+              <span class="field-hint">包含 fail 或 error 的地址可演示连接失败状态。</span>
+            </div>
+            <div class="field">
+              <label for="id_model">模型名称</label>
+              <input id="id_model" name="model" type="text" value="{{ model.model }}" required class="input">
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" name="enabled" value="1" {% if model.enabled %}checked{% endif %} class="input">
+              <span>启用该模型配置（停用后匹配、解析与测试会被阻止）</span>
+            </label>
+            <p class="small" data-dirty-note hidden>有未保存修改。</p>
+            <div class="actions"><button type="submit" class="btn" data-size="sm">保存演示模型配置</button></div>
+          </form>
+        </div>
+      </details>
+    </section>
+
+    <section class="card" aria-labelledby="profile-demo-title">
+      <h2 id="profile-demo-title">演示账户</h2>
+      <dl class="kv">
+        <dt>姓名</dt><dd>{{ account.account_name }}（虚构）</dd>
+        <dt>用户名</dt><dd class="mono">linzhou_demo</dd>
+        <dt>邮箱</dt><dd>{{ account.email }}</dd>
+        <dt>创建日期</dt><dd>{{ account.joined_at }}</dd>
+      </dl>
+      <p class="small" style="margin-top:8px">这是一份虚构演示资料，不是真实注册账户。</p>
+    </section>
+
+    <section class="card-quiet" aria-labelledby="delete-account-title">
+      <h2 id="delete-account-title" style="font-size:15px">删除演示账户数据</h2>
+      <p class="small">{{ account.deletion_note }}</p>
+      <a class="btn btn-danger-outline" data-variant="outline" data-size="sm" href="{{ account_delete_url }}">查看删除影响…</a>
+    </section>
+  </div>
+</div>
+{% endblock %}

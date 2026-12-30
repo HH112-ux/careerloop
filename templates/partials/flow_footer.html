@@ -1,0 +1,13 @@
+<nav class="flow-footer" aria-label="步骤切换">
+  {% if prev_url %}
+    <a class="btn flow-prev" data-variant="ghost" data-size="sm" href="{{ prev_url }}">← 上一步：{{ prev_label }}</a>
+  {% else %}<span></span>{% endif %}
+  {% if next_url %}
+    <div class="flow-next">
+      {% if next_note %}<span class="flow-note">{{ next_note }}</span>{% endif %}
+      <a class="btn"{% if not next_primary %} data-variant="outline"{% endif %} href="{{ next_url }}">{{ next_label }} →</a>
+    </div>
+  {% elif next_note %}
+    <span class="flow-note">{{ next_note }}</span>
+  {% endif %}
+</nav>

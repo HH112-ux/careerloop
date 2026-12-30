@@ -4,8 +4,8 @@
 <a href="{% url 'matching:index' %}">← 岗位匹配</a>
 
 {% if not state.valid %}
-  <section class="panel">
-    <div class="heading">
+  <section class="card panel">
+    <div class="between">
       <div>
         <h1>匹配运行 #{{ run.pk }}</h1>
         <p>状态：<span class="badge">{{ run.get_status_display }}</span></p>
@@ -13,7 +13,7 @@
     </div>
     {% if run.status == "processing" %}
       <p>本次分析仍在处理中。请稍后刷新；若长时间未完成，可返回重新选择并运行。</p>
-      <div class="actions"><a class="button secondary" href="">刷新状态</a><a href="{% url 'matching:index' %}">返回匹配入口</a></div>
+      <div class="actions"><a class="btn" data-variant="outline" href="">刷新状态</a><a href="{% url 'matching:index' %}">返回匹配入口</a></div>
     {% else %}
       {% if run.error_message %}<div role="alert" class="notice error">{{ run.error_message }}</div>{% endif %}
       <p>旧结果不再展示，也不会被复用。当前仅保留绑定标识：岗位 #{{ run.job_id }} / JD #{{ run.jd_version_id }} / 目标简历 #{{ run.resume_version_id }}。</p>
@@ -23,7 +23,7 @@
       <form method="post" action="{% url 'matching:retry' run.pk %}">
         {% csrf_token %}
         <div class="actions">
-          <button>核对当前状态并重跑</button>
+          <button class="btn">核对当前状态并重跑</button>
           <a href="{% url 'matching:index' %}?job_id={{ run.job_id }}&jd_version_id={{ run.jd_version_id }}&resume_version_id={{ run.resume_version_id }}">重新选择版本</a>
         </div>
       </form>
@@ -31,8 +31,8 @@
     {% endif %}
   </section>
 {% else %}
-  <section class="panel">
-    <div class="heading">
+  <section class="card panel">
+    <div class="between">
       <div>
         <h1>{{ inputs.job.title }}</h1>
         <p>{{ inputs.job.company }} · 匹配运行 #{{ run.pk }} · <span class="badge">{{ run.get_status_display }}</span></p>
@@ -44,7 +44,7 @@
       </div>
       <form method="post" action="{% url 'matching:retry' run.pk %}">
         {% csrf_token %}
-        <button class="secondary">重新分析当前绑定</button>
+        <button class="btn" data-variant="outline">重新分析当前绑定</button>
       </form>
     </div>
     <dl class="binding">
@@ -65,33 +65,33 @@
     </dl>
     <p><small>本结果绑定上述具体版本。JD 改版、简历改版、事实改版或失权、来源暂停或过期、删除资料、变更模型或撤回授权后，旧结果会立即失效并隐藏内容，只提供重跑。</small></p>
     <div class="actions">
-      <a class="button" href="{% url 'rewriting:workbench' run.pk %}">进入按岗改写工作台 →</a>
+      <a class="btn" href="{% url 'rewriting:workbench' run.pk %}">进入按岗改写工作台 →</a>
       <small>改写用途需在工作台单独授权；M4 分析授权不会自动复用。</small>
     </div>
   </section>
 
-  <section class="panel">
-    <div class="heading"><div><h2>明确要求／硬条件</h2><p>仅当 JD 明确要求时列在此处；推断不会自动成为硬条件。</p></div><span class="badge">{{ hard_items|length }} 项</span></div>
+  <section class="card panel">
+    <div class="between"><div><h2>明确要求／硬条件</h2><p>仅当 JD 明确要求时列在此处；推断不会自动成为硬条件。</p></div><span class="badge">{{ hard_items|length }} 项</span></div>
     {% for row in hard_items %}
       {% include "matching/_item.html" with row=row kind_choices=kind_choices csrf_token=csrf_token only %}
     {% empty %}<p>没有识别出明确的硬条件。</p>{% endfor %}
   </section>
 
-  <section class="panel">
-    <div class="heading"><div><h2>加分项</h2><p>加分项不会被系统升格为硬条件。</p></div><span class="badge">{{ bonus_items|length }} 项</span></div>
+  <section class="card panel">
+    <div class="between"><div><h2>加分项</h2><p>加分项不会被系统升格为硬条件。</p></div><span class="badge">{{ bonus_items|length }} 项</span></div>
     {% for row in bonus_items %}
       {% include "matching/_item.html" with row=row kind_choices=kind_choices csrf_token=csrf_token only %}
     {% empty %}<p>没有识别出明确的加分项。</p>{% endfor %}
   </section>
 
-  <section class="panel">
-    <div class="heading"><div><h2>系统推断（独立标注）</h2><p>以下内容是待核对的推断，不是 JD 明示要求；可手动纠正，系统不会自动升格为硬条件。</p></div><span class="badge">{{ inferred_items|length }} 项</span></div>
+  <section class="card panel">
+    <div class="between"><div><h2>系统推断（独立标注）</h2><p>以下内容是待核对的推断，不是 JD 明示要求；可手动纠正，系统不会自动升格为硬条件。</p></div><span class="badge">{{ inferred_items|length }} 项</span></div>
     {% for row in inferred_items %}
       {% include "matching/_item.html" with row=row kind_choices=kind_choices csrf_token=csrf_token only %}
     {% empty %}<p>没有额外的系统推断。</p>{% endfor %}
   </section>
 
-  <section class="panel risk-grid">
+  <section class="card panel risk-grid">
     <div>
       <h2>风险</h2>
       <ul>{% for risk in risks %}<li>{{ risk }}</li>{% empty %}<li>暂无额外风险项。</li>{% endfor %}</ul>
@@ -102,16 +102,16 @@
     </div>
   </section>
 
-  <section class="panel" id="questions">
-    <div class="heading">
+  <section class="card panel" id="questions">
+    <div class="between">
       <div><h2>贡献追问</h2><p>回答先保存为待确认事实草稿，确认并选用后才进入下一次分析；跳过不代表否认。</p></div>
       {% if questions %}
-        <form method="post">{% csrf_token %}<button class="secondary" name="action" value="skip_all">全部跳过</button></form>
+        <form method="post">{% csrf_token %}<button class="btn" data-variant="outline" name="action" value="skip_all">全部跳过</button></form>
       {% endif %}
     </div>
     {% for row in questions %}
       <article class="question-card">
-        <div class="heading">
+        <div class="between">
           <div><strong>对应要求：{{ row.question.item.requirement }}</strong></div>
           <span class="badge">{{ row.question.get_status_display }}</span>
         </div>
@@ -130,7 +130,7 @@
                     <input type="hidden" name="action" value="confirm_answer">
                     <input type="hidden" name="question_id" value="{{ row.question.pk }}">
                     <input type="hidden" name="version" value="{{ row.fact_state.current.pk }}">
-                    <button>确认成为新事实</button>
+                    <button class="btn">确认成为新事实</button>
                   </form>
                 {% endif %}
               {% elif row.fact_state.selected %}
@@ -141,7 +141,7 @@
                   {% csrf_token %}
                   <input type="hidden" name="action" value="select_answer">
                   <input type="hidden" name="question_id" value="{{ row.question.pk }}">
-                  <button>选用到当前岗位</button>
+                  <button class="btn">选用到当前岗位</button>
                 </form>
                 <small>选用后会改变绑定事实集合，旧结果立即失效，下一次分析需重新授权。</small>
               {% endif %}
@@ -150,19 +150,19 @@
             {% endif %}
           </div>
         {% else %}
-          <form method="post" class="answer-form">
+          <form method="post" class="form-card answer-form">
             {% csrf_token %}
             <input type="hidden" name="action" value="answer">
             <input type="hidden" name="question_id" value="{{ row.question.pk }}">
             {{ row.form.as_div }}
-            <div class="actions"><button>保存为待确认草稿</button></div>
+            <div class="actions"><button class="btn">保存为待确认草稿</button></div>
           </form>
           {% if row.question.status != "skipped" %}
             <form method="post">
               {% csrf_token %}
               <input type="hidden" name="action" value="skip_question">
               <input type="hidden" name="question_id" value="{{ row.question.pk }}">
-              <button class="subtle secondary">跳过此题</button>
+              <button class="btn" data-variant="outline">跳过此题</button>
             </form>
           {% endif %}
         {% endif %}
@@ -172,12 +172,12 @@
     {% endfor %}
   </section>
 
-  <section class="panel">
+  <section class="card panel">
     <div class="actions">
       <form method="post" action="{% url 'matching:index' %}">
         {% csrf_token %}
         <input type="hidden" name="action" value="revoke">
-        <button class="secondary subtle">撤回岗位匹配授权</button>
+        <button class="btn" data-variant="outline">撤回岗位匹配授权</button>
       </form>
       <a href="{% url 'matching:index' %}">重新选择版本</a>
       <a href="{% url 'facts:index' %}">个人档案</a>

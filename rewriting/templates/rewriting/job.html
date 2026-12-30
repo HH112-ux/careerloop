@@ -2,8 +2,8 @@
 {% block title %}{{ version.title }} · 按岗改写{% endblock %}
 {% block content %}
 <a href="{% url 'rewriting:index' %}">← 按岗改写</a>
-<section class="panel">
-  <div class="heading">
+<section class="card panel">
+  <div class="between">
     <div>
       <h1>{{ version.title }}</h1>
       <p>{{ version.company }} · JD 版本 #{{ version.pk }}</p>
@@ -13,7 +13,7 @@
         <span class="badge">用户提供／外部未核验</span>
       {% endif %}
     </div>
-    <a class="button secondary" href="{{ matching_url }}">查看岗位匹配入口</a>
+    <a class="btn" data-variant="outline" href="{{ matching_url }}">查看岗位匹配入口</a>
   </div>
   <dl class="binding">
     <dt>岗位工作台绑定</dt>
@@ -24,8 +24,8 @@
   <p><small>本页按岗位和 JD 版本隔离。只有针对当前 JD 版本的有效 M4 报告才能进入改写；不同岗位或同岗不同 JD 不共享草稿、提案决定或审批。</small></p>
 </section>
 
-<section class="panel">
-  <div class="heading"><div><h2>本岗有效匹配报告</h2><p>进入前重新核验账户归属、来源许可、版本与匹配授权。</p></div><span class="badge">{{ valid_runs|length }} 份</span></div>
+<section class="card panel">
+  <div class="between"><div><h2>本岗有效匹配报告</h2><p>进入前重新核验账户归属、来源许可、版本与匹配授权。</p></div><span class="badge">{{ valid_runs|length }} 份</span></div>
   {% for run in valid_runs %}
     <article class="rewrite-link-row">
       <div>
@@ -33,15 +33,15 @@
         <p>目标简历 #{{ run.resume_version_id }} · 已选事实版本 {% for fact in run.fact_version_ids %}#{{ fact }} {% empty %}无{% endfor %}</p>
         <small>岗位 #{{ run.job_id }} / JD 版本 #{{ run.jd_version_id }}</small>
       </div>
-      <a class="button" href="{% url 'rewriting:workbench' run.pk %}">进入本岗改写工作台 →</a>
+      <a class="btn" href="{% url 'rewriting:workbench' run.pk %}">进入本岗改写工作台 →</a>
     </article>
   {% empty %}
     <p>本岗当前 JD 版本尚无仍有效的匹配报告。请先完成岗位匹配，再回到这里进入改写。</p>
   {% endfor %}
 </section>
 
-<section class="panel">
-  <div class="heading"><div><h2>本岗按岗草稿</h2><p>只显示当前岗位和当前 JD 版本的草稿。</p></div><span class="badge">{{ drafts|length }} 份</span></div>
+<section class="card panel">
+  <div class="between"><div><h2>本岗按岗草稿</h2><p>只显示当前岗位和当前 JD 版本的草稿。</p></div><span class="badge">{{ drafts|length }} 份</span></div>
   {% for row in drafts %}
     <article class="rewrite-link-row">
       <div>
@@ -49,7 +49,7 @@
         <p>{{ row.draft.get_state_display }} · 已接受 {{ row.counts.accepted }} · 待处理/待复核 {{ row.counts.unprocessed }} · 已拒绝 {{ row.counts.rejected }}</p>
         <small>事实版本 {% for fact in row.draft.fact_version_ids %}#{{ fact }} {% empty %}无{% endfor %}</small>
       </div>
-      <a class="button secondary" href="{% url 'rewriting:workbench' row.draft.source_run_id %}">继续审核</a>
+      <a class="btn" data-variant="outline" href="{% url 'rewriting:workbench' row.draft.source_run_id %}">继续审核</a>
     </article>
   {% empty %}
     <p>本岗尚无按岗草稿。</p>

@@ -1,0 +1,97 @@
+{% extends "base_public.html" %}
+{% block title %}把求职材料讲清楚，也经得起核对{% endblock %}
+{% block content %}
+<section class="hero">
+  <div>
+    <p class="eyebrow">CareerLoop · 求职证据工作台</p>
+    <h1>每一句简历，<br>都有出处，也由你确认。</h1>
+    <p class="lead">从原稿提取经历事实，逐项确认后按岗位选用；匹配报告给出证据与缺口，改写逐条审核，终审后才知道哪一版可以导出。</p>
+    <div class="hero-actions">
+      <a class="btn" data-size="lg" href="{% url 'demo_dashboard' %}">一键进入完整流程演示</a>
+      <a class="btn" data-variant="outline" data-size="lg" href="{% url 'login' %}">登录真实工作区</a>
+    </div>
+    <p class="role-note" style="margin-top:12px">演示使用虚构人物“林舟”与虚构岗位，不需要登录，也不调用真实模型；操作只保存在当前浏览器会话。</p>
+  </div>
+  <div class="hero-preview" aria-label="产品界面示意">
+    <div class="quote accent">
+      <span class="quote-label">JD 原句 · A 岗</span>
+      熟练使用 SQL，能够完成数据统计与基础分析。
+    </div>
+    <div class="quote">
+      <span class="quote-label">已确认事实 · F1 v2</span>
+      会使用 SQL，能完成基础数据统计。
+    </div>
+    <div class="quote">
+      <span class="quote-label">匹配结论</span>
+      <span class="conclusion conclusion-success">已体现</span>
+      &nbsp;当前正文写明“使用 SQL 完成校园社团活动数据统计”。
+    </div>
+    <div class="quote">
+      <span class="quote-label">待你审核的改写建议</span>
+      <strong>新增技能摘要</strong> · 仅建议，不自动写入；接受、编辑后接受或拒绝都由你决定。
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="flow-title" class="stack-lg" style="margin-top:26px">
+  <div>
+    <p class="eyebrow">一条完整旅程</p>
+    <h2 id="flow-title">九步走完“从原稿到可导出”的求职准备</h2>
+  </div>
+  <div class="grid-3">
+    <article class="card-quiet">
+      <h3>01 · 原稿只读保留</h3>
+      <p class="small mb-0">导入文本型 PDF 或粘贴简历。修正另存版本，原稿与历史随时可回看，不覆盖原件。</p>
+    </article>
+    <article class="card-quiet">
+      <h3>02 · 事实先确认再引用</h3>
+      <p class="small mb-0">逐项核对、修正、拆分、撤回；草稿、冲突和已确认事实清楚区分，未确认不会被当作依据。</p>
+    </article>
+    <article class="card-quiet">
+      <h3>03 · 三态找岗，不伪造结论</h3>
+      <p class="small mb-0">硬条件分“符合 / 信息不足 / 不符合”；未知保持未知，偏好只影响排序，不能抵消硬冲突。</p>
+    </article>
+    <article class="card-quiet">
+      <h3>04 · 匹配报告带证据与追问</h3>
+      <p class="small mb-0">逐条关联 JD 原句、已确认事实与当前正文；有经历没写清时追问，可跳过，跳过不等于否认。</p>
+    </article>
+    <article class="card-quiet">
+      <h3>05 · 改写建议逐条审核</h3>
+      <p class="small mb-0">新增、删除、排序建议不会自动进入正文；可编辑后接受、拒绝或撤销上一步，依赖变化要求复核。</p>
+    </article>
+    <article class="card-quiet">
+      <h3>06 · 终审绑定版本与事实</h3>
+      <p class="small mb-0">审批绑定正文、JD 与事实版本；任一依赖变化，审批立即失效并需重新复核，只有有效版可导出。</p>
+    </article>
+  </div>
+</section>
+
+<section class="card" style="margin-top:26px" aria-labelledby="real-demo-title">
+  <div class="between">
+    <div>
+      <p class="eyebrow">真实与演示边界</p>
+      <h2 id="real-demo-title">已接入的后端认真做，没接入的不假装</h2>
+    </div>
+    <a href="{% url 'register' %}">注册真实账户 →</a>
+  </div>
+  <div class="grid-2" style="margin-top:14px">
+    <div>
+      <h3>真实工作区（已接入 M1–M5）</h3>
+      <ul class="checklist" style="margin-top:10px">
+        <li><span class="check-glyph ok" aria-hidden="true">✓</span><span>注册、登录、BYO 模型设置与连接测试</span></li>
+        <li><span class="check-glyph ok" aria-hidden="true">✓</span><span>简历初稿导入、原稿与版本、修正</span></li>
+        <li><span class="check-glyph ok" aria-hidden="true">✓</span><span>事实档案提取、修正、确认、拆分、撤回与按岗选用</span></li>
+        <li><span class="check-glyph ok" aria-hidden="true">✓</span><span>手贴 JD、自动找岗、匹配与逐项改写审核</span></li>
+      </ul>
+    </div>
+    <div>
+      <h3>隔离演示（虚构样本）</h3>
+      <ul class="checklist" style="margin-top:10px">
+        <li><span class="check-glyph info" aria-hidden="true">◐</span><span>智能找岗、匹配分析、贡献追问、逐项改写与终审导出</span></li>
+        <li><span class="check-glyph info" aria-hidden="true">◐</span><span>按岗版本、90 天留存、提醒与删除影响说明</span></li>
+        <li><span class="check-glyph warn" aria-hidden="true">!</span><span>界面明确标注“演示数据”，不写真实用户表、不调用真实 AI</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+{% endblock %}

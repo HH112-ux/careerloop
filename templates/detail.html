@@ -1,57 +1,99 @@
 {% extends "base.html" %}
 {% block title %}{{ record.title }}{{ version.title }} · 第 {{ version.number }} 版{% endblock %}
 {% block content %}
-{% if source_status %}<a href="{% url 'discover' %}">← 自动找岗</a>
-{% else %}<a href="{% url kind|add:'s' %}">← 返回列表</a>{% endif %}
-<section class="panel">
-  <div class="heading">
-    <div>
-      {% if kind == "job" %}
-        <h1>{{ version.title }}</h1><p>{{ version.company }}</p>
-        {% if source_status %}
-          <span class="badge">{{ record.source }} · {{ record.external_id }} · {{ source_permission }} · {{ source_status }}</span>
-          <p><a href="{{ version.link }}" rel="noreferrer">查看原始公告</a> · 来源发布 {{ version.metadata.published|default:"未知" }}</p>
-          <small>本版抓取 {{ version.created_at|date:"Y-m-d H:i:s" }} ／ 最近核验岗位 {{ record.verified_at|date:"Y-m-d H:i:s" }}（北京时间）</small>
-          {% if condition_result %}
-            <p>按当前条件 #{{ intent.pk }} 核对本版 · {{ condition_result.0 }}</p>
-            {% for line in condition_result.2 %}<div>{{ line }}</div>{% endfor %}
-          {% endif %}
-        {% else %}
-        <span class="badge">用户提供／外部未核验</span>
-        {% if version.link %}<p>岗位链接　{{ version.link }}</p>{% endif %}
-        {% endif %}
-        {% if can_match and version.number == numbers.0 %}
-          <div class="actions"><a class="button" href="{% url 'matching:index' %}?job_id={{ record.pk }}&jd_version_id={{ version.pk }}">用此 JD 匹配 →</a></div>
-        {% endif %}
-        {% if source_status and can_match and version.number == numbers.0 %}
-          <div class="actions"><a class="button secondary" href="{% url 'rewriting:job' record.pk %}">进入岗位改写工作台</a></div>
-        {% endif %}
-        {% if not source_status and version.number == numbers.0 %}
-          <div class="actions"><a class="button secondary" href="{% url 'rewriting:job' record.pk %}">进入岗位改写工作台</a></div>
-        {% endif %}
-      {% else %}
-        <h1>{{ record.title }}</h1>
-        <a href="{% url 'facts:source' version.pk %}">提取与核对本版事实 →</a>
-        {% if record.original %}
-          <a href="{% url 'original' record.pk %}">下载原始 PDF</a>
-          <p>请对照原稿核对文字和顺序。遇到乱码，可在修正时直接粘贴正文。</p>
-        {% else %}<p>粘贴导入 · 第 1 版保留原文</p>{% endif %}
+{% if source_status %}<a class="back-link" href="{% url 'discover' %}">← 自动找岗</a>
+{% else %}<a class="back-link" href="{% url kind|add:'s' %}">← 返回{% if kind == 'resume' %}简历初稿{% else %}目标岗位{% endif %}</a>{% endif %}
+<div class="page-head">
+  <div class="page-head-main">
+    {% if kind == "job" %}
+      <p class="eyebrow">真实数据 · 目标岗位 JD · 第 {{ version.number }} 版</p>
+      <h1>{{ version.title }}</h1>
+      <div class="cluster">
+        <span class="badge badge-gray badge-no-dot">{% if source_status %}来源快照 · 只读{% else %}用户提供／外部未核验{% endif %}</span>
+        <span class="small muted">{{ version.company }} · 保存于 {{ version.created_at|date:"Y-m-d H:i" }}</span>
+      </div>
+    {% else %}
+      <p class="eyebrow">真实数据 · 简历初稿 · 第 {{ version.number }} 版</p>
+      <h1>{{ record.title }}</h1>
+      <div class="cluster">
+        <span class="badge badge-neutral badge-no-dot">{% if record.original %}PDF 导入{% else %}粘贴文本{% endif %}</span>
+        <span class="small muted">保存于 {{ version.created_at|date:"Y-m-d H:i" }}{% if version.number != numbers.0 %} · 历史版本，只读{% endif %}</span>
+      </div>
+    {% endif %}
+  </div>
+  <div class="head-actions">
+    {% if version.number != numbers.0 %}
+      <a class="btn" data-variant="outline" href="{% url kind record.pk %}">返回最新版</a>
+    {% elif not source_status %}
+      <a class="btn" href="{% url 'edit_'|add:kind record.pk %}">{% if kind == "job" %}编辑岗位{% else %}修正初稿{% endif %}</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid-sidebar">
+  <section class="card" aria-label="正文">
+    {% if source_status %}
+      <p>{{ record.source }} · {{ record.external_id }} · {{ source_permission }} · {{ source_status }}</p>
+      <p><a href="{{ version.link }}" rel="noreferrer">查看原始公告</a> · 来源发布 {{ version.metadata.published|default:"未知" }}</p>
+      <small>本版抓取 {{ version.created_at|date:"Y-m-d H:i:s" }} ／ 最近核验岗位 {{ record.verified_at|date:"Y-m-d H:i:s" }}（北京时间）</small>
+      {% if condition_result %}
+        <p>按当前条件 #{{ intent.pk }} 核对本版 · {{ condition_result.0 }}</p>
+        {% for line in condition_result.2 %}<div>{{ line }}</div>{% endfor %}
       {% endif %}
+    {% elif kind == "job" and version.link %}
+      <p class="small">岗位链接（仅记录，不自动访问）：<span class="mono">{{ version.link }}</span></p>
+    {% endif %}
+    <div class="versions" aria-label="历史版本" style="margin-top:0">
+      {% for n in numbers %}
+        <a {% if n == version.number %}aria-current="page"{% endif %} href="{% url kind|add:'_version' record.pk n %}">第 {{ n }} 版{% if forloop.first %} · 最新{% endif %}</a>
+      {% endfor %}
     </div>
-    {% if source_status %}<small>来源快照 · 只读</small>
-    {% elif version.number == numbers.0 %}
-      <a class="button" href="{% url 'edit_'|add:kind record.pk %}">{% if kind == "job" %}编辑岗位{% else %}修正初稿{% endif %}</a>
-    {% else %}<a href="{% url kind record.pk %}">返回最新版</a>{% endif %}
+    <div class="body">{{ version.text }}</div>
+    {% if kind == "resume" and record.original %}
+      <p class="small">请对照原稿核对文字和顺序。遇到乱码，可在修正时直接粘贴正文。</p>
+    {% endif %}
+  </section>
+
+  <div class="stack">
+    {% if kind == "job" %}
+      <section class="card">
+        <h2>下一步</h2>
+        {% if can_match and version.number == numbers.0 %}
+          <div class="actions">
+            <a class="btn" href="{% url 'matching:index' %}?job_id={{ record.pk }}&jd_version_id={{ version.pk }}">用此 JD 匹配 →</a>
+            <a class="btn" data-variant="outline" href="{% url 'rewriting:job' record.pk %}">进入岗位改写工作台</a>
+          </div>
+        {% elif version.number != numbers.0 %}
+          <p>历史版本，只读。请返回最新版核对。</p>
+        {% else %}
+          <p>当前来源状态或许可不支持分析。</p>
+        {% endif %}
+      </section>
+      {% if not source_status %}
+      <section class="card-quiet">
+        <h2 style="font-size:15px">删除岗位</h2>
+        <p class="small">将删除该岗位及全部 JD 版本，不影响简历初稿。</p>
+        <a class="btn btn-danger-outline" data-variant="outline" data-size="sm" href="{% url 'delete_job' record.pk %}">删除整个岗位…</a>
+      </section>
+      {% endif %}
+    {% else %}
+      <section class="card">
+        <h2>从这份初稿继续</h2>
+        <p class="small">在经历档案中按行提取、逐项确认事实，再为目标岗位显式选用。</p>
+        <div class="actions">
+          <a class="btn" data-size="sm" href="{% url 'facts:source' version.pk %}">提取与核对本版事实 →</a>
+          {% if record.original %}<a class="btn" data-variant="outline" data-size="sm" href="{% url 'original' record.pk %}">下载原始 PDF</a>{% endif %}
+        </div>
+      </section>
+      <section class="card-quiet">
+        <h2 style="font-size:15px">继续准备</h2>
+        <p class="small">只有本版正文会被提取为事实；修正时保存新版本，历史仍保留。</p>
+        <div class="actions">
+          <a class="btn" data-variant="outline" data-size="sm" href="{% url 'new_job' %}">添加目标岗位 JD →</a>
+          <a class="btn" data-variant="ghost" data-size="sm" href="{% url 'facts:index' %}">查看经历档案</a>
+        </div>
+      </section>
+    {% endif %}
   </div>
-  <div class="versions" aria-label="历史版本">
-    {% for n in numbers %}
-      <a {% if n == version.number %}aria-current="page"{% endif %} href="{% url kind|add:'_version' record.pk n %}">第 {{ n }} 版{% if forloop.first %} · 最新{% endif %}</a>
-    {% endfor %}
-  </div>
-  <small>{{ version.created_at|date:"Y-m-d H:i" }} 保存{% if version.number != numbers.0 %} · 历史版本，只读{% endif %}</small>
-  <div class="body">{{ version.text }}</div>
-  {% if kind == "job" %}
-    {% if not source_status %}<a class="danger" href="{% url 'delete_job' record.pk %}">删除整个岗位</a>{% endif %}
-  {% else %}<a href="{% url 'new_job' %}">添加目标岗位 JD →</a>{% endif %}
-</section>
+</div>
 {% endblock %}

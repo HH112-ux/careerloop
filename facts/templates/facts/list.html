@@ -1,12 +1,19 @@
 {% for v in versions %}
-  <a class="panel row" href="{% url 'facts:detail' v.fact_id %}">
+  <a class="card row" href="{% url 'facts:detail' v.fact_id %}">
     <div>
-      <small>{{ v.get_category_display }} · {{ v.fact.get_origin_display }} · 事实第 {{ v.number }} 版</small>
-      <h2>{{ v.text|truncatechars:140 }}</h2>
+      <div class="cluster" style="gap:6px;margin-bottom:4px">
+        <span class="badge badge-gray badge-no-dot">{{ v.get_category_display }}</span>
+        <span class="badge badge-neutral badge-no-dot">{{ v.fact.get_origin_display }}</span>
+        <small>事实第 {{ v.number }} 版</small>
+      </div>
+      <h2 style="font-size:17px;margin-bottom:4px">{{ v.text|truncatechars:140 }}</h2>
       <small>{{ v.fact.source.record.title }} · 简历第 {{ v.fact.source.number }} 版{% if v.fact.line %} · 第 {{ v.fact.line }} 行{% endif %}</small>
     </div>
-    {% if v.confirmed_at %}<span class="badge verified">已确认</span>{% else %}<span class="badge">待确认</span>{% endif %}
+    {% if v.confirmed_at %}<span class="badge badge-success">已确认</span>{% else %}<span class="badge badge-warning">待确认</span>{% endif %}
   </a>
 {% empty %}
-  <p class="panel empty">暂无事实。可从简历提取或手动补充。</p>
+  <div class="empty-state">
+    <h2>暂无事实</h2>
+    <p>可从简历版本提取，或在来源页手动补充一项待确认草稿。</p>
+  </div>
 {% endfor %}

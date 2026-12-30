@@ -1,16 +1,6 @@
 {% extends "base.html" %}
 {% block title %}个人档案{% endblock %}
 {% block content %}
-<style>
-  .profile select { font: inherit; color: inherit; max-width: 100%; padding: 8px; border: 1px solid #bbcaca; border-radius: 8px }
-  .profile summary { color: var(--accent); font-weight: 600; cursor: pointer }
-  .profile details + details, .profile article + article { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line) }
-  .profile textarea { min-height: 100px }
-  .profile .verified { color: var(--accent); background: #def3ea }
-  .profile .line { display: block; margin: 6px 0; font-weight: 400 }
-  .profile .body { max-height: 24rem; overflow: auto }
-  .profile .actions form { margin: 0 }
-</style>
 <div class="profile">
   {% block profile %}{% endblock %}
 </div>

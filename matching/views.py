@@ -12,6 +12,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from facts.models import Category
 from facts.services import current_documents
 from workspace.discovery.jobs import available_job_versions
+from workspace.formstyles import style_form_fields
 from workspace.models import ResumeVersion
 
 from .analysis import AnalysisInputError, build_model_payload
@@ -338,10 +339,10 @@ def report(request, pk):
             "question": question,
             "answer": answer,
             "fact_state": fact_state,
-            "form": AnswerForm(
+            "form": style_form_fields(AnswerForm(
                 initial={"category": Category.CONTRIBUTION},
                 auto_id=f"answer_{question.pk}_%s",
-            ),
+            )),
         })
     risks = list(run.risks)
     if inputs.job["source_type"] == "manual":

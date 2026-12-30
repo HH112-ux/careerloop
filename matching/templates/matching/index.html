@@ -1,21 +1,21 @@
 {% extends "base.html" %}
 {% block title %}岗位匹配与贡献追问{% endblock %}
 {% block content %}
-<div class="heading">
+<div class="between">
   <div>
     <h1>岗位匹配与贡献追问</h1>
     <p>选择具体的 JD、简历和已确认事实版本，得到一个逐项引用原文、可纠正、可追问问答并在依赖变化后失效的报告。</p>
   </div>
-  <a class="button secondary" href="{% url 'discover' %}">自动找岗</a>
+  <a class="btn" data-variant="outline" href="{% url 'discover' %}">自动找岗</a>
 </div>
 
-<section class="panel match-picker">
+<section class="card panel match-picker">
   <h2>1. 选择输入版本</h2>
   <p>手贴岗位与自动采集岗位使用同一匹配流程。自动岗位仅在来源核验、许可与缓存仍有效时出现。</p>
   {% if jobs and resumes %}
-    <form method="get">
+    <form method="get" class="form-card">
       <label for="target">岗位与 JD 版本</label>
-      <select name="target" id="target" required>
+      <select class="select" name="target" id="target" required>
         <option value="">请选择岗位</option>
         {% for v in jobs %}
           <option value="{{ v.record_id }}:{{ v.pk }}" {% if selected and selected.job_id == v.record_id and selected.jd_version_id == v.pk %}selected{% endif %}>
@@ -24,7 +24,7 @@
         {% endfor %}
       </select>
       <label for="resume_version_id">目标简历版本</label>
-      <select name="resume_version_id" id="resume_version_id" required>
+      <select class="select" name="resume_version_id" id="resume_version_id" required>
         <option value="">请选择简历</option>
         {% for v in resumes %}
           <option value="{{ v.pk }}" {% if selected and selected.resume_version_id == v.pk %}selected{% endif %}>
@@ -32,7 +32,7 @@
           </option>
         {% endfor %}
       </select>
-      <div class="actions"><button class="secondary" type="submit">核对所选版本与事实</button></div>
+      <div class="actions"><button class="btn" data-variant="outline" type="submit">核对所选版本与事实</button></div>
     </form>
   {% else %}
     <p>需要至少一份当前简历和一个当前可用岗位才能开始匹配。</p>
@@ -46,8 +46,8 @@
 </section>
 
 {% if inputs %}
-<section class="panel">
-  <div class="heading">
+<section class="card panel">
+  <div class="between">
     <div><h2>2. 核对绑定、查明来源与所选事实</h2><p>报告只绑定下列版本；改版、暂停、撤权、删除或事实失权后会自动失效。</p></div>
     <span class="badge">版本绑定</span>
   </div>
@@ -80,7 +80,7 @@
   <h3>当前显式选用的已确认事实（{{ facts|length }} 项）</h3>
   {% for fact in facts %}
     <article class="evidence-card">
-      <div class="heading">
+      <div class="between">
         <div><strong>事实版本 #{{ fact.fact_version_id }} · {{ fact.category_label }}</strong></div>
         <a href="{% url 'facts:detail' fact.fact_id %}">查看事实与版本 →</a>
       </div>
@@ -99,7 +99,7 @@
   </details>
 </section>
 
-<section class="panel">
+<section class="card panel">
   <h2>3. 授权并运行分析</h2>
   {% if not config %}
     <p>尚未启用自配模型。请先在 <a href="{% url 'settings' %}">模型设置</a> 配置兼容 OpenAI 的接收方并启用。</p>
@@ -120,17 +120,17 @@
       <input type="hidden" name="request_token" value="{{ request_token }}">
       {% if granted %}
         <span class="badge verified">已授权当前接收方、用途、字段和版本</span>
-        <div class="actions"><button name="action" value="run">开始分析</button></div>
+        <div class="actions"><button class="btn" name="action" value="run">开始分析</button></div>
       {% else %}
-        <label class="consent"><input type="checkbox" name="consent" value="on" required> 我授权向上述接收方按上述用途发送所列字段与版本，直到撤回或范围变化。</label>
-        <div class="actions"><button name="action" value="run">授权并开始分析</button></div>
+        <label class="consent"><input class="input" type="checkbox" name="consent" value="on" required> 我授权向上述接收方按上述用途发送所列字段与版本，直到撤回或范围变化。</label>
+        <div class="actions"><button class="btn" name="action" value="run">授权并开始分析</button></div>
       {% endif %}
     </form>
     {% if has_active_consent %}
       <form method="post" class="actions">
         {% csrf_token %}
         <input type="hidden" name="action" value="revoke">
-        <button class="subtle secondary">撤回岗位匹配授权</button>
+        <button class="btn" data-variant="outline">撤回岗位匹配授权</button>
         <small>不会删除本地材料；已生成的旧结果会立即失效。</small>
       </form>
     {% endif %}
