@@ -50,7 +50,7 @@ from .blocks import (
     block_ids,
     clone_blocks,
     content_hash,
-    normalize_text,
+    normalize_newlines,
     parse_blocks,
     render_blocks,
     undo_effect,
@@ -1162,7 +1162,9 @@ def _block_conflict_reason(exc):
 def _validate_edited_content(user, draft, proposal, applied_text, selected_map):
     if proposal.kind not in (RewriteProposal.Kind.ADD, RewriteProposal.Kind.MODIFY):
         raise RewriteConflict("仅新增或改写提案支持编辑后接受。")
-    value = normalize_text(applied_text)
+    if "\x00" in applied_text:
+        raise RewriteValidationError("建议文本包含无效字符，不能写入正文。")
+    value = normalize_newlines(applied_text)
     if not value.strip():
         raise RewriteValidationError("建议文本不能为空。")
     if len(value) > MAX_SUGGESTION_CHARS:
@@ -1263,6 +1265,13 @@ def accept_proposal(
                     )
                 else:
                     applied_text = proposal.suggested_text
+                    if "\x00" in applied_text:
+                        raise RewriteValidationError(
+                            "建议文本包含无效字符，不能写入正文。"
+                        )
+                    applied_text = normalize_newlines(applied_text)
+                    if not applied_text.strip():
+                        raise RewriteValidationError("建议文本不能为空。")
                     if contains_private_output(applied_text):
                         raise RewriteValidationError(
                             "建议文本包含疑似联系方式、账号或链接，不能写入正文。"
@@ -1702,7 +1711,7 @@ def undo_acceptance(
 
 def _manual_reblock(old_blocks, new_text):
     old_lines = [block["text"] for block in old_blocks]
-    new_lines = normalize_text(new_text).split("\n")
+    new_lines = normalize_newlines(new_text).split("\n")
     existing_ids = {block["id"] for block in old_blocks}
     counter = 1
 
