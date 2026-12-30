@@ -1,13 +1,19 @@
 {% extends "base.html" %}
 {% block title %}删除岗位{% endblock %}
 {% block content %}
-<section class="panel narrow">
-  <h1>确认删除整个岗位？</h1>
-  <p>{{ version.company }} · {{ version.title }}</p>
-  <p>将永久删除该岗位及全部 {{ version.number }} 个 JD 版本。此操作无法撤销，不影响简历初稿。</p>
-  <form class="actions" method="post">{% csrf_token %}
-    <input type="hidden" name="version" value="{{ version.number }}">
-    <button class="delete">确认删除</button><a href="{% url 'job' job.pk %}">取消</a>
-  </form>
-</section>
+<div class="narrow">
+  <a class="back-link" href="{% url 'job' job.pk %}">← 取消并返回</a>
+  <section class="card">
+    <p class="eyebrow">真实数据 · 删除确认</p>
+    <h1>确认删除整个岗位？</h1>
+    <p><strong>{{ version.company }} · {{ version.title }}</strong></p>
+    <p>将永久删除该岗位及全部 {{ version.number }} 个 JD 版本。此操作无法撤销，不影响简历初稿与经历事实。</p>
+    <form class="actions" method="post">
+      {% csrf_token %}
+      <input type="hidden" name="version" value="{{ version.number }}">
+      <button type="submit" class="btn" data-variant="destructive">确认删除</button>
+      <a class="btn" data-variant="outline" href="{% url 'job' job.pk %}">取消</a>
+    </form>
+  </section>
+</div>
 {% endblock %}

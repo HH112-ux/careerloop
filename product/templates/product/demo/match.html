@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% block title %}看匹配与证据 · {{ job.title }}{% endblock %}
+{% block content %}
+{% include "partials/task_header.html" %}
+<div class="stage-head">
+  <div>
+    <p class="kicker">第 4 步 · 看岗位匹配与需要补充的证据</p>
+    <h1>{{ job.title }} · {{ job.company }}</h1>
+    <p class="stage-note">逐条对照 JD 原句、已确认并为本岗选用的事实、当前简历正文。没有依据的地方只标为信息不足或缺口，不编造经历。</p>
+  </div>
+  <div class="stage-actions">
+    {% if match.complete %}
+      {% if pending_proposals %}
+        <a class="btn" href="{{ workspace_url }}">去审核 {{ pending_proposals }} 条改写 <span aria-hidden="true">→</span></a>
+      {% else %}
+        <a class="btn" href="{{ workspace_url }}">去审核逐条改写 <span aria-hidden="true">→</span></a>
+      {% endif %}
+      <form method="post" action="{{ analyze_url }}" class="inline-form">
+        {% csrf_token %}
+        <button type="submit" class="btn" data-variant="outline">重新分析匹配</button>
+      </form>
+    {% else %}
+      <form method="post" action="{{ analyze_url }}" class="inline-form">
+        {% csrf_token %}
+        <button type="submit" class="btn" {% if not consent_active %}disabled{% endif %}>
+          {% if match.status == "stale" or match.status == "error" %}重新分析匹配{% else %}开始匹配分析{% endif %} <span aria-hidden="true">→</span>
+        </button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if not consent_active %}
+<div class="alert alert-danger" role="alert">
+  <span class="alert-icon" aria-hidden="true">!</span>
+  <div><strong>匹配分析授权已撤回或未授权：</strong>未发送岗位、简历或事实资料；本地内容保留。请先到 <a href="{{ account_url }}">账户与设置</a> 重新授权后再试。</div>
+</div>
+{% endif %}
+
+{% if not has_jd_requirements %}
+<div class="alert alert-warning" role="status">
+  <span class="alert-icon" aria-hidden="true">!</span>
+  <div>这份手贴 JD 还没有可解析条目。可以 <a href="{{ job_url }}">回到岗位详情</a> 核对 JD；系统不会凭空生成要求。</div>
+</div>
+{% endif %}
+
+{% if match.status == "stale" or match.status == "error" %}
+<div class="alert alert-warning" role="alert">
+  <span class="alert-icon" aria-hidden="true">!</span>
+  <div>
+    <strong>{% if match.status == "stale" %}匹配报告已失效：{% else %}上次分析失败：{% endif %}</strong>
+    {{ match.stale_reason|default:match.last_error|default:"JD、事实或简历有变化。" }} 请重新分析后再继续改写与终审。
+  </div>
+</div>
+{% endif %}
+
+{% if match.complete %}
+<div class="summary-bar">
+  <span class="status status-ok">报告最新 · 第 {{ match.run }} 次分析</span>
+  <span class="small muted">分析于 {{ match.ran_at }}</span>
+  {% for label, count in counts.items %}{% if count %}<span class="count-chip">{{ label }} {{ count }}</span>{% endif %}{% endfor %}
+</div>
+{% elif match.status == "not_started" %}
+<section class="card panel empty-panel">
+  <h2>还没有匹配报告</h2>
+  <p>{% if selected_fact_count %}已为本岗选用 {{ selected_fact_count }} 项事实，点击右上角“开始匹配分析”。{% else %}先从下方已确认事实里为本岗选用至少一项（例如 SQL 技能），再点击右上角“开始匹配分析”；未选用的事实不会作为匹配依据。{% endif %}</p>
+</section>
+{% endif %}
+
+<section class="card panel" aria-labelledby="selected-facts-title">
+  <div class="panel-head">
+    <h2 id="selected-facts-title">本岗选用的已确认事实</h2>
+    <span class="small muted">{{ selected_fact_count }} 项已选用 / {{ confirmed_fact_count }} 项已确认可选用</span>
+  </div>
+  <p class="panel-note small muted">只有已确认、且为这个岗位显式选用的事实才会进入匹配依据；跨岗不自动同步。改动选用会让旧报告失效，需要重新分析。</p>
+  {% for fact in available_facts %}
+  <div class="fact-select-row">
+    <div>
+      <span class="small muted">{{ fact.category }} · 第 {{ fact.version }} 版</span>
+      <p class="fact-text small">{{ fact.text }}</p>
+    </div>
+    {% if fact.selected %}
+    <form method="post" action="{{ fact.action_url }}" class="inline-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="unselect">
+      <input type="hidden" name="job_id" value="{{ job.id }}">
+      <input type="hidden" name="next" value="match">
+      <span class="status status-ok" style="margin-right:8px">已选用</span>
+      <button type="submit" class="btn" data-variant="outline" data-size="sm">取消选用</button>
+    </form>
+    {% else %}
+    <form method="post" action="{{ fact.action_url }}" class="inline-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="select">
+      <input type="hidden" name="job_id" value="{{ job.id }}">
+      <input type="hidden" name="next" value="match">
+      <button type="submit" class="btn" data-variant="outline" data-size="sm">选用此事实</button>
+    </form>
+    {% endif %}
+  </div>
+  {% empty %}
+  <p class="empty-line">还没有已确认的事实。<a href="{{ facts_url }}">先去确认经历</a>，再回来为本岗选用。</p>
+  {% endfor %}
+</section>
+
+{% if match.complete %}
+<section class="evidence-section" aria-labelledby="evidence-title">
+  <div class="section-head-row">
+    <h2 id="evidence-title">逐条证据报告</h2>
+    <span class="small muted">共 {{ total_items }} 条 · 按“明确要求 / 加分项 / 系统推断”分组</span>
+  </div>
+  {% for group in groups %}
+  {% if group.items %}
+  <div class="card kind-group">
+    <h3 class="kind-group-title">{{ group.kind }} <span class="small muted">{{ group.items|length }} 条 · {{ group.note }}</span></h3>
+    {% for item in group.items %}
+    <article class="evidence-item">
+      <div class="evidence-head">
+        <strong>{{ item.item_label }}</strong>
+        <span class="status {% if item.conclusion == '已体现' %}status-ok{% elif item.conclusion == '明确缺口' %}status-danger{% elif item.conclusion == '信息不足' %}status-warn{% endif %}">{{ item.conclusion }}</span>
+      </div>
+      <dl class="evidence-grid">
+        <dt>JD 原句</dt><dd>{{ item.quote }}</dd>
+        <dt>已确认事实</dt>
+        <dd>
+          {% if item.fact %}
+            {{ item.fact.code }} · {{ item.fact.text }}
+            <span class="small {% if item.fact.selected and item.fact.status_label == '已确认' %}muted{% else %}text-danger{% endif %}">（{{ item.fact.status_label }}{% if item.fact.selected %} · 已为本岗选用{% else %} · 未为本岗选用{% endif %}）</span>
+            {% if item.fact.url %}<a class="small" href="{{ item.fact.url }}?next=match&job={{ job.id }}">查看</a>{% endif %}
+          {% else %}
+            <span class="small muted">无可用已确认事实（{{ item.source_ref }}）</span>
+          {% endif %}
+        </dd>
+        <dt>当前正文</dt><dd>{{ item.resume_quote }}</dd>
+        <dt>说明</dt><dd class="small muted">{{ item.reason }}</dd>
+      </dl>
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endfor %}
+</section>
+{% endif %}
+
+<section class="card panel" aria-labelledby="questions-title">
+  <div class="panel-head">
+    <h2 id="questions-title">需要你补充的证据</h2>
+    <span class="small muted">回答只生成待确认草稿，不会自动成为依据</span>
+  </div>
+  {% for question in questions %}
+  <article class="question-item">
+    <div class="question-head">
+      <strong>{{ question.text }}</strong>
+      <span class="status {% if question.status == 'answered' %}status-warn{% elif question.status == 'skipped' %}status-muted{% else %}status-info{% endif %}">{{ question.status_label }}</span>
+    </div>
+    <p class="small muted">{{ question.why }}</p>
+    {% if question.status == "open" %}
+    <form method="post" action="{{ question.action_url }}" class="form-card compact-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="answer">
+      <div class="field">
+        <label for="answer_{{ question.id }}">你的真实回答（只写实际做过的事）</label>
+        <textarea id="answer_{{ question.id }}" name="answer" rows="2" maxlength="500" required class="textarea"></textarea>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn" data-variant="outline" data-size="sm">保存为待确认经历草稿</button>
+      </div>
+    </form>
+    <form method="post" action="{{ question.action_url }}" class="inline-form">
+      {% csrf_token %}<input type="hidden" name="action" value="skip">
+      <button type="submit" class="link-button">暂时跳过（不视为否认）</button>
+    </form>
+    {% elif question.status == "answered" %}
+      <div class="answer-box">
+        <span class="small muted">已保存回答：</span>{{ question.answer }}
+        {% if question.draft %}
+          <div class="small" style="margin-top:4px">草稿 {{ question.draft.code }}（{{ question.draft.status_label }}）· <a href="{{ question.draft.url }}">去确认这项经历 →</a></div>
+        {% endif %}
+      </div>
+      <form method="post" action="{{ question.action_url }}" class="inline-form">
+        {% csrf_token %}<input type="hidden" name="action" value="reopen">
+        <button type="submit" class="link-button">修改回答</button>
+      </form>
+    {% else %}
+      <div class="answer-box"><span class="small muted">已跳过，不视为否认。</span></div>
+      <form method="post" action="{{ question.action_url }}" class="inline-form">
+        {% csrf_token %}<input type="hidden" name="action" value="reopen">
+        <button type="submit" class="link-button">重新回答</button>
+      </form>
+    {% endif %}
+  </article>
+  {% empty %}
+  <p class="empty-line">当前没有需要补充证据的追问。信息不足的条目已保持信息不足，不会编造依据。</p>
+  {% endfor %}
+</section>
+
+{% url 'demo_discover' as discover_url %}
+{% include "partials/flow_footer.html" with prev_label="选定目标岗位" prev_url=discover_url next_label="下一步：审核逐条改写" next_url=workspace_url next_note="看完匹配与证据后，逐条审核针对这个岗位的改写提案，保存为新版本。" %}
+{% endblock %}

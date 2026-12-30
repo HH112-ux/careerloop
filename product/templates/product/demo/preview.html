@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}预览 · {{ job.title }}{% endblock %}
+{% block content %}
+<div class="no-print">
+  {% include "partials/task_header.html" %}
+  <div class="stage-head">
+    <div>
+      <a class="back-link" href="{{ back_url }}">← 返回改写审核</a>
+      <p class="kicker">单栏预览 · {{ job.title }} · {{ job.company }}</p>
+      <h2>{{ resume_title }}</h2>
+      <p class="stage-note">{% if dirty %}当前显示的是工作台未保存草稿，尚未形成版本，不能导出。{% else %}当前显示已保存第 {{ binding.resume_version }} 版。{% endif %}</p>
+    </div>
+    <div class="stage-actions">
+      <button type="button" class="btn" data-variant="outline" data-print>打印 / 另存为 PDF</button>
+      <a class="btn" data-variant="outline" href="{{ review_url }}">去终审</a>
+      {% if approval.valid and not dirty %}
+        <a class="btn" href="{{ export_url }}">导出同版 PDF</a>
+      {% else %}
+        <button type="button" class="btn" data-variant="outline" disabled title="没有有效审批或存在未保存草稿时不能导出">导出（不可用）</button>
+      {% endif %}
+    </div>
+  </div>
+  {% if dirty %}
+    <div class="alert alert-warning" role="alert">
+      <span class="alert-icon" aria-hidden="true">!</span>
+      <div><strong>预览的是未保存草稿：</strong>请先回到改写审核保存为新版本，再重新匹配并终审。</div>
+    </div>
+  {% endif %}
+  <div class="summary-bar">
+    <span class="status">单栏 A4 友好</span>
+    <span class="status">JD 第 {{ binding.jd_version }} 版</span>
+    <span class="status">简历第 {{ binding.resume_version }} 版</span>
+    <span class="status {% if approval.valid %}status-ok{% elif approval.exists %}status-danger{% endif %}">{{ approval.status_label }}</span>
+    {% if binding.facts %}<span class="status">{{ binding.facts|length }} 项引用事实</span>{% endif %}
+  </div>
+</div>
+
+<article class="print-sheet" aria-label="简历预览">
+  <header class="sheet-head">
+    <div class="between">
+      <h1>{{ resume_title }}</h1>
+      <span class="watermark">演示数据 · 虚构</span>
+    </div>
+    <p class="small">定向岗位：{{ job.title }} · {{ job.company }}</p>
+  </header>
+  <ol class="resume-lines">
+    {% for line in lines %}
+      <li class="resume-line"><span class="line-text">{{ line.text }}</span></li>
+    {% empty %}
+      <li class="resume-line"><span class="line-text">（暂无正文）</span></li>
+    {% endfor %}
+  </ol>
+  <footer class="print-meta">
+    <p>CareerLoop 演示适配器 · 本预览不调用真实模型，仅展示会话中的虚构内容。{% if dirty %}此预览为未保存草稿。{% endif %}</p>
+    <p>绑定：JD 第 {{ binding.jd_version }} 版 · 简历第 {{ binding.resume_version }} 版{% if binding.facts %} · 引用事实 {% for fact in binding.facts %}{{ fact.code }} v{{ fact.version }}{% if not forloop.last %}、{% endif %}{% endfor %}{% endif %}</p>
+  </footer>
+</article>
+
+<div class="no-print" style="margin-top:16px">
+  <a class="back-link" href="{{ back_url }}">← 返回改写审核</a>
+</div>
+{% endblock %}

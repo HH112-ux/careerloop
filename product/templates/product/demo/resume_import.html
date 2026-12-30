@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}导入简历初稿 · 演示{% endblock %}
+{% block content %}
+{% include "partials/task_header.html" %}
+<div class="narrow">
+  <a class="back-link" href="{{ back_url }}">← 返回简历</a>
+  <section class="card panel form-panel">
+    <p class="kicker">第 1 步 · 放入现有简历</p>
+    <h1>粘贴正文，或上传文本型 PDF</h1>
+    <p class="stage-note">PDF 只在本机做文本提取校验（最大 5 MiB / 5 页，不能加密），不调用真实模型，也不写入真实账户。导入后会生成待确认的经历草稿。</p>
+
+    {% if error %}
+      <div class="alert alert-danger" role="alert">
+        <span class="alert-icon" aria-hidden="true">!</span>
+        <div><strong>导入未完成：</strong>{{ error }}</div>
+      </div>
+    {% endif %}
+
+    <form method="post" enctype="multipart/form-data" class="form-card" data-dirty-check>
+      {% csrf_token %}
+      <div class="field">
+        <label for="id_title">简历名称（可选）</label>
+        <input id="id_title" name="title" type="text" value="{{ form.title }}" maxlength="80" placeholder="例如：林舟 · 数据分析实习简历" class="input">
+        <span class="field-hint">留空时取正文第一行作为名称。</span>
+      </div>
+      <div class="field">
+        <label for="id_text">方式一：粘贴简历文本</label>
+        <textarea id="id_text" name="text" rows="10" placeholder="粘贴已有简历正文，例如教育背景、校园经历、技能与可实习时间。" class="textarea">{{ form.text }}</textarea>
+      </div>
+      <div class="field">
+        <label for="id_pdf">方式二：上传文本型 PDF</label>
+        <input id="id_pdf" name="pdf" type="file" accept="application/pdf,.pdf" data-file-name-target="pdf-file-name" class="input">
+        <span class="field-hint" id="pdf-file-name">未选择文件。最大 {{ max_bytes }} 字节（5 MiB），最多 {{ max_pages }} 页；扫描件或乱码请改用粘贴文本。</span>
+      </div>
+      <p class="small" data-dirty-note hidden>有未保存的输入，提交后才会写入演示会话。</p>
+      <div class="form-actions">
+        <button type="submit" class="btn">导入并生成待确认经历</button>
+        <a class="btn" data-variant="ghost" href="{{ back_url }}">取消</a>
+      </div>
+    </form>
+    <div class="panel-note">
+      <span class="small muted">没有现成简历？</span>
+      <form method="post" action="{% url 'demo_load_sample_resume' %}" class="inline-form" style="display:inline">{% csrf_token %}<button type="submit" class="link-button">直接用虚构示例简历开始</button></form>
+    </div>
+  </section>
+</div>
+{% endblock %}

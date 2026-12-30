@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}核对经历 · 演示{% endblock %}
+{% block content %}
+{% include "partials/task_header.html" %}
+{% url 'demo_facts' as facts_url %}
+<div class="stage-head">
+  <div>
+    <a class="back-link" href="{{ back_url }}">← 返回经历</a>
+    <p class="kicker">第 2 步 · {{ fact.category }} · 第 {{ fact.version }} 版</p>
+    <h1>{{ fact.text }}</h1>
+    <p class="stage-note">{{ fact.origin }}{% if source %} · 来自 <a href="{{ source_url }}">{{ fact.source_title }} · 第 {{ fact.source_version }} 版</a>{% if fact.line %} · 第 {{ fact.line }} 行{% endif %}{% else %} · 手动补充，无原文位置{% endif %}</p>
+  </div>
+  <div class="stage-actions">
+    {% if fact.status == "confirmed" %}
+      <span class="status status-ok">已确认</span>
+      <form method="post" action="{{ action_url }}" class="inline-form" data-confirm="撤回确认会让该事实的现有引用、匹配报告与审批失效。继续？">
+        {% csrf_token %}<input type="hidden" name="action" value="withdraw">
+        <button type="submit" class="btn" data-variant="outline">撤回确认</button>
+      </form>
+    {% else %}
+      <span class="status status-warn">待确认</span>
+      <form method="post" action="{{ action_url }}" class="inline-form">
+        {% csrf_token %}<input type="hidden" name="action" value="confirm">
+        {% if request.GET.next == "match" %}<input type="hidden" name="next" value="match"><input type="hidden" name="job_id" value="{{ request.GET.job }}">{% endif %}
+        <button type="submit" class="btn" {% if confirm_block %}disabled aria-describedby="confirm-block"{% endif %}>核对无误，确认这条经历</button>
+      </form>
+    {% endif %}
+    <a class="btn btn-danger-outline" data-variant="outline" href="{{ delete_url }}">删除影响…</a>
+  </div>
+</div>
+
+{% if confirm_block %}
+<div class="alert alert-danger" id="confirm-block" role="alert">
+  <span class="alert-icon" aria-hidden="true">!</span>
+  <div><strong>暂不能确认：</strong>{{ confirm_block }}</div>
+</div>
+{% endif %}
+
+<div class="split-layout">
+  <div class="stack">
+    <section class="card panel" aria-labelledby="fact-origin-title">
+      <div class="panel-head"><h2 id="fact-origin-title">原文证据</h2></div>
+      {% if fact.quote %}
+        <blockquote class="quote accent">
+          <span class="quote-label">{% if source %}简历第 {{ fact.source_version }} 版 · 第 {{ fact.line }} 行{% else %}用户补充{% endif %}</span>
+          {{ fact.quote }}
+        </blockquote>
+      {% else %}
+        <p class="small muted">用户手动补充，无原文位置。</p>
+      {% endif %}
+      {% if fact.conflict %}
+        <div class="alert alert-warning" role="alert">
+          <span class="alert-icon" aria-hidden="true">!</span>
+          <div>
+            <strong>材料矛盾待核对：</strong>{{ fact.conflict.note }}。
+            对照 {{ fact.conflict.code }}（{% if fact.conflict.confirmed %}已确认{% else %}待确认{% endif %}）：「{{ fact.conflict.text }}」。
+          </div>
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="card panel" aria-labelledby="fact-select-title">
+      <div class="panel-head">
+        <h2 id="fact-select-title">为目标岗位显式选用</h2>
+        <span class="small muted">仅已确认事实可选用；只影响对应岗位</span>
+      </div>
+      {% for job in selection_jobs %}
+      <div class="list-row static">
+        <span><strong>{{ job.title }} · {{ job.company }}</strong></span>
+        {% if job.selected %}
+          <form method="post" action="{{ action_url }}" class="inline-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="unselect">
+            <input type="hidden" name="job_id" value="{{ job.id }}">
+            <span class="status status-ok" style="margin-right:8px">已选用</span>
+            <button type="submit" class="btn" data-variant="outline" data-size="sm">取消选用</button>
+          </form>
+        {% else %}
+          <form method="post" action="{{ action_url }}" class="inline-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="select">
+            <input type="hidden" name="job_id" value="{{ job.id }}">
+            <button type="submit" class="btn" data-variant="outline" data-size="sm" {% if fact.status != "confirmed" %}disabled{% endif %}>选用于此岗</button>
+          </form>
+        {% endif %}
+      </div>
+      {% empty %}
+      <p class="empty-line">还没有目标岗位。确认经历后，可在“找岗位”里选择目标岗位再回来选用。</p>
+      {% endfor %}
+    </section>
+
+    <section class="card panel" aria-labelledby="fact-edit-title">
+      <div class="panel-head"><h2 id="fact-edit-title">修正、拆分或撤回</h2></div>
+      <p class="panel-note small muted">修正会保存为新的待确认版本；旧引用、匹配报告与审批会标记需复核，不会自动替换正文。拆分会把本项拆成两项待确认草稿。</p>
+      <details class="disclosure">
+        <summary>修正内容或类别</summary>
+        <div class="details-body">
+          <form method="post" action="{{ action_url }}" class="form-card" data-dirty-check>
+            {% csrf_token %}<input type="hidden" name="action" value="edit">
+            <div class="field">
+              <label for="edit_category">类别</label>
+              <select id="edit_category" name="category" class="select">
+                {% for item in categories %}<option value="{{ item }}" {% if item == fact.category %}selected{% endif %}>{{ item }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label for="edit_text">事实表述</label>
+              <textarea id="edit_text" name="text" rows="4" required class="textarea">{{ fact.text }}</textarea>
+            </div>
+            <p class="small" data-dirty-note hidden>有未保存修改。</p>
+            <div class="form-actions"><button type="submit" class="btn" data-size="sm">保存为待确认新版</button></div>
+          </form>
+        </div>
+      </details>
+      <details class="disclosure">
+        <summary>拆分为两项</summary>
+        <div class="details-body">
+          <form method="post" action="{{ action_url }}" class="form-card" data-dirty-check>
+            {% csrf_token %}<input type="hidden" name="action" value="split">
+            <div class="field-row">
+              <div class="field">
+                <label for="split_category">第一项类别</label>
+                <select id="split_category" name="category" class="select">{% for item in categories %}<option value="{{ item }}" {% if item == fact.category %}selected{% endif %}>{{ item }}</option>{% endfor %}</select>
+              </div>
+              <div class="field">
+                <label for="split_second_category">第二项类别</label>
+                <select id="split_second_category" name="second_category" class="select">{% for item in categories %}<option value="{{ item }}" {% if item == fact.category %}selected{% endif %}>{{ item }}</option>{% endfor %}</select>
+              </div>
+            </div>
+            <div class="field">
+              <label for="split_text">第一项事实</label>
+              <textarea id="split_text" name="text" rows="3" required class="textarea">{{ fact.text }}</textarea>
+            </div>
+            <div class="field">
+              <label for="split_second_text">第二项事实</label>
+              <textarea id="split_second_text" name="second_text" rows="3" placeholder="例如：把行动与结果拆开表述。" required class="textarea"></textarea>
+            </div>
+            <p class="small" data-dirty-note hidden>有未保存修改。</p>
+            <div class="form-actions"><button type="submit" class="btn" data-size="sm">保存两项待确认草稿</button></div>
+          </form>
+        </div>
+      </details>
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card panel" aria-labelledby="impact-title">
+      <div class="panel-head"><h2 id="impact-title">变更影响</h2></div>
+      {% if impact.versions %}
+        {% for version in impact.versions %}
+          <div class="list-row static column">
+            <span><strong>{{ version.job.title }} · {{ version.job.company }}</strong></span>
+            <span class="small muted">
+              {% if version.selected %}已选用本事实 · {% endif %}
+              {% if version.approval and version.approval.status == "valid" %}审批有效 → 将失效{% elif version.approval %}审批已失效{% endif %}
+            </span>
+            {% if version.removed_lines %}<span class="small">将被清除的正文：{% for line in version.removed_lines %}「{{ line }}」{% endfor %}</span>{% endif %}
+            {% if version.proposal_refs %}<span class="small">引用提案：{{ version.proposal_refs|join:"、" }}</span>{% endif %}
+          </div>
+        {% endfor %}
+      {% else %}
+        <p class="small muted">当前没有按岗版本引用或选用本事实；变更不会影响任何正文或审批。</p>
+      {% endif %}
+      {% if impact.retention %}<p class="small muted">本事实有 90 天留存计时与到期提醒。</p>{% endif %}
+      {% if proposals %}
+        <div class="divider"></div>
+        {% for proposal in proposals %}
+          <div class="list-row static">
+            <span><strong>{{ proposal.job_name }} · {{ proposal.title }}</strong><small>{{ proposal.status_note }}</small></span>
+            <span class="status">{{ proposal.status_label }}</span>
+          </div>
+        {% endfor %}
+      {% endif %}
+    </section>
+
+    <section class="card panel" aria-labelledby="history-title">
+      <div class="panel-head"><h2 id="history-title">版本历史</h2></div>
+      {% for item in history %}
+        <div class="version-row column">
+          <span><strong>第 {{ item.number }} 版 · {{ item.action }}</strong> <span class="small muted">{{ item.created_at }}</span></span>
+          <span class="small">{{ item.text }}</span>
+        </div>
+      {% empty %}
+        <p class="small muted">暂无历史记录。</p>
+      {% endfor %}
+    </section>
+  </div>
+</div>
+
+{% url 'demo_resumes' as resumes_url %}
+{% url 'demo_discover' as discover_url %}
+{% include "partials/flow_footer.html" with prev_label="放入现有简历" prev_url=resumes_url next_label="下一步：选定目标岗位" next_url=discover_url next_note="确认经历后，选择一个目标岗位。" %}
+{% endblock %}

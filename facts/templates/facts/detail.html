@@ -1,82 +1,150 @@
 {% extends "facts/base.html" %}
 {% block profile %}
-<a href="{% url 'facts:source' fact.source_id %}">← 本版事实</a>　<a href="{% url 'facts:index' %}">全部经历</a>
-<section class="panel">
-  <div class="heading">
-    <h1>{{ version.get_category_display }} · 事实第 {{ version.number }} 版</h1>
-    {% if version.confirmed_at %}<span class="badge verified">已确认 · {{ version.confirmed_at|date:"Y-m-d H:i" }}</span>
-    {% else %}<span class="badge">待确认 · 不可选用</span>{% endif %}
+<a class="back-link" href="{% url 'facts:source' fact.source_id %}">← 本版事实</a>
+<div class="page-head">
+  <div class="page-head-main">
+    <p class="eyebrow">真实数据 · M3 事实详情 · 第 {{ version.number }} 版</p>
+    <div class="cluster" style="margin-bottom:8px">
+      <span class="badge badge-gray badge-no-dot">{{ version.get_category_display }}</span>
+      {% if version.confirmed_at %}
+        <span class="badge badge-success">已确认 · {{ version.confirmed_at|date:"Y-m-d H:i" }}</span>
+      {% else %}
+        <span class="badge badge-warning">待确认 · 不可选用</span>
+      {% endif %}
+    </div>
+    <h1>{{ version.text|linebreaksbr }}</h1>
+    <p class="lead">{{ fact.get_origin_display }}{% if fact.split_from %} · <a href="{% url 'facts:detail' fact.split_from.fact_id %}">拆自事实 #{{ fact.split_from.fact_id }} 第 {{ fact.split_from.number }} 版</a>{% endif %}</p>
   </div>
-  <h2>{{ version.text|linebreaksbr }}</h2>
-  <p>{{ fact.get_origin_display }}{% if fact.split_from %} · <a href="{% url 'facts:detail' fact.split_from.fact_id %}">拆自事实 #{{ fact.split_from.fact_id }} 第 {{ fact.split_from.number }} 版</a>{% endif %}</p>
-  <a href="{% url 'resume_version' fact.source.record_id fact.source.number %}">{{ fact.source.record.title }} · 简历第 {{ fact.source.number }} 版</a>
-  {% if fact.line %}
-    <small> · {% if fact.source.number > 1 %}修正版{% elif fact.source.record.original %}PDF 提取文本{% else %}粘贴文本{% endif %}第 {{ fact.line }} 行</small>
-    <div class="body">{{ fact.quote }}</div>
-  {% else %}<p>用户补充，无原文位置。</p>{% endif %}
-  {% if version.confirmed_at %}
-    <h2>为目标岗位选用此版</h2>
-    <p>仅适用于所选简历和 JD 的当前版本。其他岗位需单独选用。</p>
-    <form method="post">{% csrf_token %}{{ select.as_div }}
-      <input type="hidden" name="version" value="{{ expected }}">
-      <div class="actions"><button name="action" value="select">选用此确认版</button>
-        <a href="{% url 'new_job' %}">添加目标岗位</a>
-      </div>
-    </form>
-  {% else %}
-    <form method="post" class="actions">{% csrf_token %}
-      <input type="hidden" name="version" value="{{ expected }}">
-      <button name="action" value="confirm">核对无误，确认此项</button>
-    </form>
-  {% endif %}
-</section>
-<section class="panel">
-  <h2>版本与引用</h2>
-  <p>修正、拆分或撤回后，原引用需复核，不会自动替换任何正文。目标简历或 JD 换版后需重新选用。</p>
-  {% for v in history %}
-    <article>
-      <small>第 {{ v.number }} 版 · {{ v.get_category_display }} · {{ v.get_action_display }} · {{ v.created_at|date:"Y-m-d H:i" }}</small>
-      <p>{{ v.text|linebreaksbr }}</p>
-      {% for ref in v.selections.all %}
+  <div class="head-actions">
+    {% if version.confirmed_at %}
+      <form method="post" class="inline-form" data-confirm="撤回确认会让现有引用失效。继续？">
+        {% csrf_token %}
+        <input type="hidden" name="version" value="{{ expected }}">
+        <button class="btn" data-variant="outline" name="action" value="withdraw">撤回确认并停用引用</button>
+      </form>
+    {% endif %}
+    <a class="btn" data-variant="ghost" href="{% url 'facts:index' %}">全部经历</a>
+  </div>
+</div>
+
+<div class="grid-sidebar">
+  <div class="stack">
+    <section class="card" aria-labelledby="origin-title">
+      <h2 id="origin-title">原文证据</h2>
+      <p class="small">
+        <a href="{% url 'resume_version' fact.source.record_id fact.source.number %}">{{ fact.source.record.title }} · 简历第 {{ fact.source.number }} 版</a>
+        {% if fact.line %}
+          · {% if fact.source.number > 1 %}修正版{% elif fact.source.record.original %}PDF 提取文本{% else %}粘贴文本{% endif %}第 {{ fact.line }} 行
+        {% endif %}
+      </p>
+      {% if fact.line %}
+        <div class="quote accent"><span class="quote-label">原文第 {{ fact.line }} 行</span>{{ fact.quote }}</div>
+      {% else %}
+        <p class="small muted">用户补充，无原文位置。</p>
+      {% endif %}
+    </section>
+
+    <section class="card" aria-labelledby="select-title">
+      <div class="card-head">
         <div>
-          {% if ref.visible_jd %}
-            {{ ref.visible_jd.company }} · {{ ref.visible_jd.title }}（JD 第 {{ ref.visible_jd.number }} 版）
-          {% else %}<span class="badge">岗位已过期或许可失效，引用不可用</span>{% endif %}
-          · {{ ref.resume.record.title }} 第 {{ ref.resume.number }} 版
-          {% if v.pk != version.pk %}<span class="badge">事实已换版，需复核</span>
-          {% elif ref.newer_jd or ref.newer_resume %}<span class="badge">简历或 JD 已换版，需重新选用</span>
-          {% elif ref.visible_jd %}<span class="badge verified">已选用</span>
-          {% endif %}
-          <form method="post">{% csrf_token %}
+          <h2 id="select-title">为目标岗位选用此版</h2>
+          <p class="card-note">仅适用于所选简历和 JD 的当前版本。其他岗位需单独选用；确认版换版或 JD/简历换版后需重新选用。</p>
+        </div>
+      </div>
+      {% if version.confirmed_at %}
+        <form method="post" class="form-card">
+          {% csrf_token %}
+          {{ select.as_div }}
+          <input type="hidden" name="version" value="{{ expected }}">
+          <div class="actions">
+            <button name="action" value="select" class="btn">选用此确认版</button>
+            <a class="btn" data-variant="ghost" href="{% url 'new_job' %}">添加目标岗位</a>
+          </div>
+        </form>
+      {% else %}
+        <form method="post" class="actions">
+          {% csrf_token %}
+          <input type="hidden" name="version" value="{{ expected }}">
+          <button name="action" value="confirm" class="btn">核对无误，确认此项</button>
+          <span class="small muted">确认后才可按岗选用。</span>
+        </form>
+      {% endif %}
+    </section>
+
+    <section class="card" aria-labelledby="history-title">
+      <div class="card-head">
+        <div>
+          <h2 id="history-title">版本与引用</h2>
+          <p class="card-note">修正、拆分或撤回后，原引用需复核，不会自动替换任何正文。目标简历或 JD 换版后需重新选用。</p>
+        </div>
+      </div>
+      {% for v in history %}
+        <article class="card-quiet" style="margin-top:10px">
+          <div class="between">
+            <strong>第 {{ v.number }} 版 · {{ v.get_category_display }}</strong>
+            <span class="badge badge-neutral badge-no-dot">{{ v.get_action_display }} · {{ v.created_at|date:"Y-m-d H:i" }}</span>
+          </div>
+          <p style="margin:8px 0;color:var(--ink)">{{ v.text|linebreaksbr }}</p>
+          {% for ref in v.selections.all %}
+            <div class="between" style="padding:8px 0;border-top:1px dashed var(--line)">
+              <div class="small">
+                {% if ref.visible_jd %}{{ ref.visible_jd.company }} · {{ ref.visible_jd.title }}（JD 第 {{ ref.visible_jd.number }} 版）{% else %}岗位已过期或许可失效，引用不可用{% endif %} · {{ ref.resume.record.title }} 第 {{ ref.resume.number }} 版
+              </div>
+              <div class="cluster">
+                {% if v.pk != version.pk %}
+                  <span class="badge badge-warning">事实已换版，需复核</span>
+                {% elif ref.newer_jd or ref.newer_resume %}
+                  <span class="badge badge-warning">简历或 JD 已换版，需重新选用</span>
+                {% elif ref.visible_jd %}
+                  <span class="badge badge-success">已选用</span>
+                {% endif %}
+                  <form method="post" class="inline-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="version" value="{{ expected }}">
+                    <input type="hidden" name="reference" value="{{ ref.pk }}">
+                    <button class="btn" data-variant="outline" data-size="sm" name="action" value="remove">取消选用</button>
+                  </form>
+              </div>
+            </div>
+          {% endfor %}
+        </article>
+      {% empty %}
+        <p class="small muted">还没有历史版本或引用记录。</p>
+      {% endfor %}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card">
+      <h2>修正与拆分</h2>
+      <p class="small">修正或拆分都会保存为待确认草稿/新版，原确认版停止作为依据，引用需重新核对。</p>
+      <details {% if edit.errors %}open{% endif %}>
+        <summary>修正内容或类别</summary>
+        <div class="details-body">
+          <form method="post" class="form-card">
+            {% csrf_token %}
+            {{ edit.as_div }}
             <input type="hidden" name="version" value="{{ expected }}">
-            <input type="hidden" name="reference" value="{{ ref.pk }}">
-            <button class="subtle" name="action" value="remove">取消选用</button>
+            <div class="actions"><button class="btn" data-variant="outline" name="action" value="edit">保存为待确认新版</button></div>
           </form>
         </div>
-      {% endfor %}
-    </article>
-  {% endfor %}
-</section>
-<section class="panel">
-  <details {% if edit.errors %}open{% endif %}>
-    <summary>修正内容或类别</summary>
-    <form method="post">{% csrf_token %}{{ edit.as_div }}
-      <input type="hidden" name="version" value="{{ expected }}">
-      <div class="actions"><button name="action" value="edit">保存为待确认新版</button></div>
-    </form>
-  </details>
-  <details {% if split.errors %}open{% endif %}>
-    <summary>拆分为两项</summary>
-    <form method="post">{% csrf_token %}{{ split.as_div }}
-      <input type="hidden" name="version" value="{{ expected }}">
-      <div class="actions"><button name="action" value="split">保存两项待确认草稿</button></div>
-    </form>
-  </details>
-  {% if version.confirmed_at %}
-    <form method="post" class="actions">{% csrf_token %}
-      <input type="hidden" name="version" value="{{ expected }}">
-      <button class="secondary danger" name="action" value="withdraw">撤回确认并停用引用</button>
-    </form>
-  {% endif %}
-</section>
+      </details>
+      <details {% if split.errors %}open{% endif %}>
+        <summary>拆分为两项</summary>
+        <div class="details-body">
+          <form method="post" class="form-card">
+            {% csrf_token %}
+            {{ split.as_div }}
+            <input type="hidden" name="version" value="{{ expected }}">
+            <div class="actions"><button class="btn" data-variant="outline" name="action" value="split">保存两项待确认草稿</button></div>
+          </form>
+        </div>
+      </details>
+    </section>
+    <section class="card-quiet">
+      <p class="small mb-0">真实 M3 档案只保存当前账户的数据。按岗终审与 PDF 导出已接入 M6，可从「按岗改写」进入。</p>
+      <div class="actions"><a class="btn" data-variant="outline" data-size="sm" href="{% url 'demo_dashboard' %}">打开完整流程演示</a></div>
+    </section>
+  </div>
+</div>
 {% endblock %}

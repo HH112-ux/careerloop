@@ -1,50 +1,95 @@
 {% extends "facts/base.html" %}
 {% block profile %}
-<a href="{% url 'facts:index' %}">← 个人档案</a>
-<section class="panel">
-  <h1>{{ resume.record.title }} · 第 {{ resume.number }} 版</h1>
-  <p>按正文行提取，自动跳过疑似联系方式。双栏、断行和乱码可能影响顺序，请对照原稿核实。</p>
-  <div class="actions">
-    <form method="post">{% csrf_token %}<button name="action" value="local">本地提取草稿</button></form>
-    <a href="{% url 'resume_version' resume.record_id resume.number %}">查看原稿与版本</a>
-    <a href="#manual">手动补充</a>
+<a class="back-link" href="{% url 'facts:index' %}">← 个人档案</a>
+<div class="page-head">
+  <div class="page-head-main">
+    <p class="eyebrow">真实数据 · M3 提取与核对</p>
+    <h1>{{ resume.record.title }} · 第 {{ resume.number }} 版</h1>
+    <p class="lead">按正文行提取，自动跳过疑似联系方式。双栏、断行和乱码可能影响顺序，请对照原稿核实。本地提取不会发送资料；重复提取只补充未提取的行。</p>
   </div>
-  <p><small>本地提取不会发送资料。重复提取只补充未提取的行。</small></p>
-  <details>
+  <div class="head-actions">
+    <a class="btn" data-variant="outline" href="{% url 'resume_version' resume.record_id resume.number %}">查看原稿与版本</a>
+    <a class="btn" data-variant="ghost" href="#manual">手动补充</a>
+  </div>
+</div>
+
+<section class="card" aria-labelledby="extract-title">
+  <h2 id="extract-title">本地提取草稿</h2>
+  <p class="small">本地提取不会发送资料，也不会自动确认任何事实；草稿需要你逐项核对确认。</p>
+  <div class="actions" style="margin-top:8px">
+    <form method="post">{% csrf_token %}<button name="action" value="local" class="btn">本地提取草稿</button></form>
+    <span class="small muted">重复提取只补充未提取的行。</span>
+  </div>
+  <details style="margin-top:12px">
     <summary>查看正文行号</summary>
-    <div class="body">{% for line in resume.text.splitlines %}<small>{{ forloop.counter }}　</small>{{ line }}<br>{% endfor %}</div>
-  </details>
-  <details {% if consent or request.method == "POST" %}open{% endif %}>
-    <summary>用自配模型分类</summary>
-    {% if consent %}
-      <p>已有本版授权 · 第 {{ consent.lines|join:"、" }} 行。撤回不会删除档案，也无法追回已发内容。</p>
-      <form method="post" class="actions">{% csrf_token %}
-        <input type="hidden" name="consent" value="{{ consent.pk }}">
-        {% if consent.scope == scope %}<button name="action" value="retry">按原授权重试</button>
-        {% else %}<span class="badge">配置已变化或停用，请重新授权</span>{% endif %}
-        <button class="secondary" name="action" value="revoke">撤回授权</button>
-      </form>
-    {% endif %}
-    {% if config %}
-      <p>接收方为 {{ config.base_url }}（{{ config.model }}）。仅发送勾选的行号与原句，用于本版事实分类。请排除姓名、联系方式等无关资料。</p>
-      <form method="post">{% csrf_token %}
-        <input type="hidden" name="scope" value="{{ scope }}">
-        {% for i,row in rows.items %}
-          <label class="line"><input type="checkbox" name="lines" value="{{ i }}"> 第 {{ i }} 行 · {{ row.1 }}</label>
-        {% empty %}<p>没有可发送的正文行。</p>{% endfor %}
-        <label><input type="checkbox" name="agree" required> 授权以上接收方按此用途处理勾选的内容，直至撤回或变更范围。</label>
-        <div class="actions"><button name="action" value="authorize">保存授权并分类</button></div>
-      </form>
-    {% else %}<a href="{% url 'settings' %}">配置并启用模型</a>{% endif %}
+    <div class="body">{% for line in resume.text.splitlines %}<small class="line-num" style="display:inline;width:auto">{{ forloop.counter }}　</small>{{ line }}<br>{% endfor %}</div>
   </details>
 </section>
-<h2>本版事实 · {{ versions|length }} 项</h2>
+
+<section class="card" aria-labelledby="model-classify-title">
+  <h2 id="model-classify-title">用自配模型分类</h2>
+  <details {% if consent or request.method == "POST" %}open{% endif %}>
+    <summary>授权与行号选择</summary>
+    <div class="details-body">
+      {% if consent %}
+        <div class="alert alert-info" role="status">
+          <span class="alert-icon" aria-hidden="true">i</span>
+          <div>
+            <strong>已有本版授权 · 第 {{ consent.lines|join:"、" }} 行。</strong>
+            撤回不会删除档案，也无法追回已发内容。
+          </div>
+        </div>
+        <form method="post" class="actions">
+          {% csrf_token %}
+          <input type="hidden" name="consent" value="{{ consent.pk }}">
+          {% if consent.scope == scope %}
+            <button name="action" value="retry" class="btn">按原授权重试</button>
+          {% else %}
+            <span class="badge badge-warning">配置已变化或停用，请重新授权</span>
+          {% endif %}
+          <button class="btn" data-variant="outline" name="action" value="revoke">撤回授权</button>
+        </form>
+      {% endif %}
+      {% if config %}
+        <p>接收方为 {{ config.base_url }}（{{ config.model }}）。仅发送勾选的行号与原句，用于本版事实分类。请排除姓名、联系方式等无关资料。</p>
+        <form method="post" class="form-card">
+          {% csrf_token %}
+          <input type="hidden" name="scope" value="{{ scope }}">
+          <fieldset>
+            <legend>选择发送的正文行</legend>
+            {% for i,row in rows.items %}
+              <label class="checkbox-row line"><input type="checkbox" name="lines" value="{{ i }}" class="input"> <span>第 {{ i }} 行 · {{ row.1 }}</span></label>
+            {% empty %}
+              <p class="small muted">没有可发送的正文行。</p>
+            {% endfor %}
+          </fieldset>
+          <label class="checkbox-row">
+            <input type="checkbox" name="agree" required class="input">
+            <span>授权以上接收方按此用途处理勾选的内容，直至撤回或变更范围。</span>
+          </label>
+          <div class="actions"><button name="action" value="authorize" class="btn">保存授权并分类</button></div>
+        </form>
+      {% else %}
+        <p class="small">尚未配置并启用模型。配置后才会显示接收方、可勾选行号与授权操作。</p>
+        <div class="actions"><a class="btn" data-variant="outline" href="{% url 'settings' %}">配置并启用模型</a></div>
+      {% endif %}
+    </div>
+  </details>
+</section>
+
+<div class="section-title" style="margin-top:22px">
+  <h2>本版事实 · {{ versions|length }} 项</h2>
+  <a class="small" href="{% url 'facts:index' %}">查看全部经历</a>
+</div>
 {% include "facts/list.html" %}
-<section class="panel" id="manual">
+
+<section class="card" id="manual" style="margin-top:18px">
   <h2>手动补充</h2>
   <p>仅记录真实经历。保存为待确认草稿，原稿保持不变。</p>
-  <form method="post" action="#manual">{% csrf_token %}{{ form.as_div }}
-    <div class="actions"><button name="action" value="manual">保存草稿</button></div>
+  <form method="post" action="#manual" class="form-card">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <div class="actions"><button name="action" value="manual" class="btn">保存草稿</button></div>
   </form>
 </section>
 {% endblock %}

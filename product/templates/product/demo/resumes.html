@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}放入现有简历 · 演示{% endblock %}
+{% block content %}
+{% include "partials/task_header.html" %}
+<div class="stage-head">
+  <div>
+    <p class="kicker">第 1 步 · 放入现有简历</p>
+    <h1>原稿只读保留，修正会另存版本</h1>
+    <p class="stage-note">放入一份现有简历（粘贴正文或上传文本型 PDF）。系统会生成待确认的经历草稿，下一步由你逐项确认是否真实做过。</p>
+  </div>
+  {% if resumes %}
+  <div class="stage-actions">
+    <a class="btn" data-variant="outline" href="{% url 'demo_resume_import' %}">粘贴 / 上传我的简历</a>
+    <form method="post" action="{% url 'demo_load_sample_resume' %}" class="inline-form">
+      {% csrf_token %}
+      <button type="submit" class="btn" data-variant="outline">使用示例简历（虚构）</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+{% if resumes %}
+<section class="card panel" aria-labelledby="resume-list-title">
+  <div class="panel-head">
+    <h2 id="resume-list-title">已放入的简历</h2>
+    <span class="small muted">{{ resumes|length }} 份原稿</span>
+  </div>
+  {% for resume in resumes %}
+  <article class="doc-row">
+    <div class="doc-row-main">
+      <h3>{{ resume.title }}</h3>
+      <p class="small muted">{{ resume.source_type }} · 原稿 {{ resume.original_name }} · 当前第 {{ resume.current_version }} 版 · 更新于 {{ resume.updated }}</p>
+      <p class="doc-preview">{{ resume.preview }}{% if resume.preview|length >= 120 %}…{% endif %}</p>
+      <div class="doc-row-links">
+        <a href="{{ resume.url }}">查看版本与正文</a>
+        <a href="{{ resume.edit_url }}">修正正文</a>
+        <a href="{{ resume.original_url }}">只读原稿</a>
+        <a class="link-danger" href="{{ resume.delete_url }}">删除影响…</a>
+      </div>
+    </div>
+    <div class="doc-row-side">
+      <span class="status status-ok">已放入</span>
+      <span class="small muted">{{ resume.version_count }} 个版本 · {{ resume.facts_count }} 项经历事实</span>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% else %}
+<section class="card panel empty-panel">
+  <h2>还没有简历</h2>
+  <p>粘贴自己的简历正文，或上传文本型 PDF（最大 5 MiB、最多 5 页）。也可以先用虚构示例简历体验完整流程，再逐项确认。</p>
+  <div class="stage-actions">
+    <a class="btn" href="{% url 'demo_resume_import' %}">粘贴 / 上传我的简历</a>
+    <form method="post" action="{% url 'demo_load_sample_resume' %}" class="inline-form">
+      {% csrf_token %}
+      <button type="submit" class="btn" data-variant="outline">使用示例简历（虚构）</button>
+    </form>
+  </div>
+</section>
+{% endif %}
+
+{% url 'demo_dashboard' as dashboard_url %}
+{% url 'demo_facts' as facts_url %}
+{% include "partials/flow_footer.html" with prev_label="工作台" prev_url=dashboard_url next_label="下一步：确认真实经历" next_url=facts_url next_note="放入简历后，逐项确认哪些经历是真实做过的。" %}
+{% endblock %}

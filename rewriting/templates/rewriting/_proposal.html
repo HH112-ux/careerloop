@@ -1,5 +1,5 @@
 <article class="rewrite-proposal status-{{ row.proposal.status }}" id="proposal-{{ row.proposal.pk }}">
-  <div class="heading">
+  <div class="between">
     <div>
       <strong>第 {{ row.proposal.position }} 项</strong>
       <span class="badge">{{ row.proposal.get_kind_display }}</span>
@@ -91,7 +91,7 @@
         <input type="hidden" name="proposal_id" value="{{ row.proposal.pk }}">
         <input type="hidden" name="request_token" value="{{ row.accept_token }}">
         <input type="hidden" name="draft_version" value="{{ draft.body_version }}">
-        <button>接受</button>
+        <button class="btn">接受</button>
       </form>
     {% endif %}
     {% if row.can_reject %}
@@ -102,7 +102,7 @@
         <input type="hidden" name="proposal_id" value="{{ row.proposal.pk }}">
         <input type="hidden" name="request_token" value="{{ row.reject_token }}">
         <input type="hidden" name="draft_version" value="{{ draft.body_version }}">
-        <button class="secondary">拒绝</button>
+        <button class="btn" data-variant="outline">拒绝</button>
       </form>
     {% endif %}
     {% if row.can_undo_accept %}
@@ -113,7 +113,7 @@
         <input type="hidden" name="proposal_id" value="{{ row.proposal.pk }}">
         <input type="hidden" name="request_token" value="{{ row.undo_accept_token }}">
         <input type="hidden" name="draft_version" value="{{ draft.body_version }}">
-        <button class="secondary">撤销接受</button>
+        <button class="btn" data-variant="outline">撤销接受</button>
       </form>
     {% endif %}
     {% if row.can_undo_reject %}
@@ -124,7 +124,7 @@
         <input type="hidden" name="proposal_id" value="{{ row.proposal.pk }}">
         <input type="hidden" name="request_token" value="{{ row.undo_reject_token }}">
         <input type="hidden" name="draft_version" value="{{ draft.body_version }}">
-        <button class="secondary">撤销拒绝</button>
+        <button class="btn" data-variant="outline">撤销拒绝</button>
       </form>
     {% endif %}
   </div>
@@ -140,10 +140,10 @@
         <input type="hidden" name="request_token" value="{{ row.edit_token }}">
         <input type="hidden" name="draft_version" value="{{ draft.body_version }}">
         <label for="edit-{{ row.proposal.pk }}">编辑后的建议文本（未保存，提交前不会写入正文）</label>
-        <textarea id="edit-{{ row.proposal.pk }}" name="edited_text" rows="4">{{ row.proposal.suggested_text }}</textarea>
+        <textarea class="textarea" id="edit-{{ row.proposal.pk }}" name="edited_text" rows="4">{{ row.proposal.suggested_text }}</textarea>
         <p class="dirty-note" hidden>有未保存编辑：上方已保存草稿不会改变；点击“编辑后接受”后仍须通过同一事实与版本校验。</p>
         <small>当前已保存草稿：第 {{ draft.body_version }} 版。手工引入的新数字、工具或职责会被拦截，需先补充并确认事实。</small>
-        <div class="actions"><button>编辑后接受</button></div>
+        <div class="actions"><button class="btn">编辑后接受</button></div>
       </form>
     </details>
   {% endif %}

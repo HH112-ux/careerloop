@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% block title %}按岗版本中心{% endblock %}
 {% block content %}
-<div class="heading">
+<div class="between">
   <div><h1>按岗版本中心</h1><p>每个版本独立审核。打开已确认版本即可下载 PDF。</p></div>
-  <a href="{% url 'rewriting:index' %}">返回按岗改写</a>
+  <a class="btn" data-variant="outline" href="{% url 'rewriting:index' %}">返回按岗改写</a>
 </div>
 {% for group in groups %}
-<section class="panel">
+<section class="card panel">
   <h2>{{ group.job.title|default:"历史岗位" }} · 岗位 #{{ group.id }}</h2>
   <p>{{ group.job.company }}</p>
   {% for row in group.rows %}
@@ -18,12 +18,12 @@
       <p>原稿 #{{ draft.resume_version_id }} {% if resume %}{{ resume.record.title }} · 第 {{ resume.number }} 版 · {% if resume.number > 1 %}修订{% elif resume.record.original %}PDF{% else %}粘贴{% endif %}{% endif %}</p>
       <small>草稿更新 {{ draft.updated_at|date:"Y-m-d H:i:s" }}{% if row.approval %} · 确认 {{ row.approval.confirmed_at|date:"Y-m-d H:i:s" }}{% endif %}</small>
     </div>
-    <a class="button{% if not row.approval %} secondary{% endif %}" href="{% url 'rewriting:final' draft.pk %}">{% if row.approval %}查看与下载{% elif row.visible %}预览与终审{% else %}查看失效状态{% endif %}</a>
+    <a class="btn"{% if not row.approval %} data-variant="outline"{% endif %} href="{% url 'rewriting:final' draft.pk %}">{% if row.approval %}查看与下载{% elif row.visible %}预览与终审{% else %}查看失效状态{% endif %}</a>
   </article>
   {% endwith %}
   {% endfor %}
 </section>
 {% empty %}
-<section class="panel empty">还没有按岗草稿。<a href="{% url 'rewriting:index' %}">从匹配报告开始改写</a></section>
+<section class="card panel">还没有按岗草稿。<a href="{% url 'rewriting:index' %}">从匹配报告开始改写</a></section>
 {% endfor %}
 {% endblock %}

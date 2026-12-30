@@ -32,7 +32,7 @@ INSTALLED_APPS = [
     "matching",
     "rewriting",
     "django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions",
-    "django.contrib.messages", "django.contrib.staticfiles", "workspace",
+    "django.contrib.messages", "django.contrib.staticfiles", "workspace", "product",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -53,6 +53,7 @@ TEMPLATES = [{
         "django.template.context_processors.request",
         "django.contrib.auth.context_processors.auth",
         "django.contrib.messages.context_processors.messages",
+        "product.context_processors.shell",
     ]},
 }]
 WSGI_APPLICATION = "config.wsgi.application"
@@ -82,7 +83,7 @@ TIME_ZONE = "Asia/Shanghai"
 USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "login"
-LOGIN_REDIRECT_URL = "resumes"
+LOGIN_REDIRECT_URL = "dashboard"
 LOGOUT_REDIRECT_URL = "login"
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]

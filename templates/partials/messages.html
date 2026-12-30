@@ -1,0 +1,10 @@
+{% if messages %}
+<div class="flash-stack" aria-live="polite">
+  {% for message in messages %}
+    <div class="alert {% if 'error' in message.tags %}alert-danger{% elif 'success' in message.tags %}alert-success{% elif 'warning' in message.tags %}alert-warning{% else %}alert-info{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">
+      <span class="alert-icon" aria-hidden="true">{% if 'error' in message.tags %}!{% elif 'success' in message.tags %}✓{% elif 'warning' in message.tags %}!{% else %}i{% endif %}</span>
+      <div>{{ message }}</div>
+    </div>
+  {% endfor %}
+</div>
+{% endif %}

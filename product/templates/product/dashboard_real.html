@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}真实工作区{% endblock %}
+{% block content %}
+<div class="page-title-row">
+  <div>
+    <p class="kicker">真实工作区</p>
+    <h1>{{ task.headline }}</h1>
+  </div>
+  <p class="page-note">这里只读取当前登录账户的真实数据。M6 终审与 PDF 导出已接入真实后端；M7 留存与删除仍为规划，可在隔离演示中预览。</p>
+</div>
+
+<section class="card task-card" aria-labelledby="real-task-title">
+  <div class="task-card-top">
+    <div>
+      <p class="kicker">当前这一步</p>
+      <h2 id="real-task-title">{{ task.headline }}</h2>
+    </div>
+    <div class="progress-count">
+      <strong>1–6</strong><span>/ 6 步已接入真实后端</span>
+    </div>
+  </div>
+  <p class="task-outcome">{{ task.outcome }}</p>
+  <div class="task-actions">
+    <a class="btn" data-size="lg" href="{{ task.primary.url }}">{{ task.primary.label }} <span aria-hidden="true">→</span></a>
+    {% if summary.next_step.secondary_url %}
+      <a class="btn" data-variant="outline" href="{{ summary.next_step.secondary_url }}">{{ summary.next_step.secondary_label }}</a>
+    {% endif %}
+  </div>
+  <dl class="task-facts">
+    <div><dt>当前简历</dt><dd>{{ task.resume_label }}</dd></div>
+    <div><dt>当前岗位</dt><dd>{{ task.job_label }}</dd></div>
+  </dl>
+</section>
+
+<section class="card task-steps-section" aria-labelledby="real-steps-title">
+  <div class="section-head-row">
+    <h2 id="real-steps-title">全部步骤</h2>
+    <span class="small muted">第 1–6 步已接入真实后端；M7 留存与删除仍为规划，可在隔离演示中预览</span>
+  </div>
+  <ol class="task-step-list">
+    {% for step in task.steps %}
+    <li class="task-step-row{% if step.is_current %} is-current{% endif %}" data-status="{{ step.status }}">
+      <a class="task-step-link" href="{{ step.url }}">
+        <span class="step-mark" aria-hidden="true">{% if step.status == 'done' %}✓{% elif step.status == 'needs' %}!{% elif step.status == 'current' %}→{% else %}·{% endif %}</span>
+        <span class="task-step-num">{{ step.number }}</span>
+        <span class="task-step-body">
+          <span class="task-step-label">{{ step.label }}</span>
+          <span class="task-step-summary">{{ step.summary }}</span>
+        </span>
+        <span class="task-step-status">{{ step.status_label }}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+
+<div class="real-lists">
+  <section class="list-block" aria-labelledby="real-resumes-title">
+    <div class="section-head-row">
+      <h2 id="real-resumes-title">真实简历</h2>
+      <a class="small" href="{% url 'resumes' %}">全部简历 →</a>
+    </div>
+    {% for item in summary.resumes %}
+      <a class="list-row" href="{{ item.url }}">
+        <span><strong>{{ item.title }}</strong><small>{{ item.subtitle }} · {{ item.meta }}</small></span>
+        <span class="status status-ok">{{ item.status }}</span>
+      </a>
+    {% empty %}
+      <p class="empty-line">还没有简历初稿。上传文本型 PDF 或粘贴文本即可开始，原稿会只读保留。</p>
+      <a class="btn" data-variant="outline" data-size="sm" href="{% url 'new_resume' %}">导入简历初稿</a>
+    {% endfor %}
+  </section>
+
+  <section class="list-block" aria-labelledby="real-jobs-title">
+    <div class="section-head-row">
+      <h2 id="real-jobs-title">真实目标岗位</h2>
+      <a class="small" href="{% url 'jobs' %}">全部岗位 →</a>
+    </div>
+    {% for item in summary.jobs %}
+      <a class="list-row" href="{{ item.url }}">
+        <span><strong>{{ item.title }}</strong><small>{{ item.subtitle }} · {{ item.meta }}</small></span>
+        <span class="status">{{ item.status }}</span>
+      </a>
+    {% empty %}
+      <p class="empty-line">还没有目标岗位。手贴岗位名称、公司与 JD 原文，链接可以留空。</p>
+      <a class="btn" data-variant="outline" data-size="sm" href="{% url 'new_job' %}">新建目标岗位</a>
+    {% endfor %}
+  </section>
+
+  <section class="list-block" aria-labelledby="real-facts-title">
+    <div class="section-head-row">
+      <h2 id="real-facts-title">真实经历事实</h2>
+      <a class="small" href="{% url 'facts:index' %}">进入经历档案 →</a>
+    </div>
+    {% for item in summary.facts %}
+      <a class="list-row" href="{{ item.url }}">
+        <span><strong>{{ item.title }}</strong><small>{{ item.subtitle }} · {{ item.meta }}</small></span>
+        <span class="status {% if item.status_tone == 'success' %}status-ok{% else %}status-warn{% endif %}">{{ item.status }}</span>
+      </a>
+    {% empty %}
+      <p class="empty-line">还没有经历事实。先导入简历初稿，再在经历档案中逐项提取与核对。</p>
+    {% endfor %}
+  </section>
+</div>
+
+<section class="boundary-block" aria-labelledby="modules-title">
+  <div class="section-head-row">
+    <h2 id="modules-title">真实后端边界</h2>
+    <a class="small" href="{% url 'rewriting:versions' %}">打开按岗版本与终审 →</a>
+  </div>
+  <p class="small muted">{{ task.boundary_note }}</p>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th scope="col">模块</th><th scope="col">覆盖内容</th><th scope="col">当前状态</th></tr></thead>
+      <tbody>
+        {% for module in task.modules %}
+        <tr>
+          <td><strong>{{ module.label }}</strong></td>
+          <td>{{ module.description }}</td>
+          <td><span class="status {% if module.status == '真实可用' %}status-ok{% else %}status-warn{% endif %}">{{ module.status }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

@@ -1,40 +1,76 @@
 {% extends "base.html" %}
 {% block title %}{% if kind == "resume" %}简历初稿{% else %}目标岗位 JD{% endif %}{% endblock %}
 {% block content %}
-<div class="heading">
-  {% if kind == "resume" %}
-    <div><h1>简历初稿</h1><p>上传 PDF 或粘贴文本。每份原稿独立保留，修正时另存新版本。</p></div>
-    <a class="button" href="{% url 'new_resume' %}">＋ 导入初稿</a>
-  {% else %}
-    <div><h1>目标岗位 JD</h1><p>查看手贴原文与<a href="{% url 'discover' %}">自动找岗</a>保存的来源快照。</p></div>
-    <a class="button" href="{% url 'new_job' %}">＋ 新建岗位</a>
-  {% endif %}
+<div class="page-head">
+  <div class="page-head-main">
+    {% if kind == "resume" %}
+      <p class="eyebrow">真实数据 · M1</p>
+      <h1>简历初稿</h1>
+      <p class="lead">上传文本型 PDF 或粘贴文本。每份原稿独立保留，修正时另存新版本，不覆盖原稿。</p>
+    {% else %}
+      <p class="eyebrow">真实数据 · M1</p>
+      <h1>目标岗位 JD</h1>
+      <p class="lead">查看手贴原文与<a href="{% url 'discover' %}">自动找岗</a>保存的来源快照。</p>
+    {% endif %}
+  </div>
+  <div class="head-actions">
+    {% if kind == "resume" %}
+      <a class="btn" data-variant="outline" href="{% url 'facts:index' %}">经历档案</a>
+      <a class="btn" href="{% url 'new_resume' %}">＋ 导入初稿</a>
+    {% else %}
+      <a class="btn" data-variant="outline" href="{% url 'resumes' %}">简历初稿</a>
+      <a class="btn" href="{% url 'new_job' %}">＋ 新建岗位</a>
+    {% endif %}
+  </div>
 </div>
-{% for record in records %}
-  {% with v=record.latest_versions.0 %}
-  <a class="panel row" href="{% url kind record.pk %}">
-    <div>
+
+<section class="stack" aria-label="{% if kind == 'resume' %}简历列表{% else %}岗位列表{% endif %}">
+  {% for record in records %}
+    {% with v=record.latest_versions.0 %}
+    <a class="card row" href="{% url kind record.pk %}">
+      <div>
+        {% if kind == "resume" %}
+          <h2 style="margin-bottom:4px">{{ record.title }}</h2>
+          <div class="cluster">
+            <span class="badge badge-neutral badge-no-dot">{% if record.original %}PDF 导入{% else %}粘贴文本{% endif %}</span>
+            <small>第 {{ v.number }} 版 · 更新于 {{ record.updated_at|date:"Y-m-d H:i" }}</small>
+          </div>
+        {% else %}
+          <h2 style="margin-bottom:4px">{{ v.title }} · {{ v.company }}</h2>
+          <div class="cluster">
+            <span class="badge badge-gray badge-no-dot">{{ record.source|default:"用户提供" }}／{{ record.status }}</span>
+            <small>第 {{ v.number }} 版 · 更新于 {{ record.updated_at|date:"Y-m-d H:i" }}</small>
+          </div>
+        {% endif %}
+      </div>
+      <span class="btn" data-variant="outline" data-size="sm" aria-hidden="true">查看 →</span>
+    </a>
+    {% endwith %}
+  {% empty %}
+    <div class="empty-state">
       {% if kind == "resume" %}
-        <h2>{{ record.title }}</h2><small>{% if record.original %}PDF 导入{% else %}粘贴文本{% endif %}</small>
+        <h2>还没有简历初稿</h2>
+        <p>先导入一份已有简历，核对正文后再到经历档案提取与确认事实。</p>
+        <div class="cluster" style="justify-content:center">
+          <a class="btn" href="{% url 'new_resume' %}">导入第一份简历</a>
+          <a class="btn" data-variant="outline" href="{% url 'settings' %}">配置我的模型</a>
+          <a class="btn" data-variant="ghost" href="{% url 'new_job' %}">先粘贴 JD</a>
+        </div>
       {% else %}
-        <h2>{{ v.title }} · {{ v.company }}</h2>
-        <span class="badge">{{ record.source|default:"用户提供" }}／{{ record.status }}</span>
+        <h2>还没有目标岗位</h2>
+        <p>只需岗位名称、公司和 JD 原文，链接可选。</p>
+        <a class="btn" href="{% url 'new_job' %}">新建目标岗位</a>
       {% endif %}
     </div>
-    <span>第 {{ v.number }} 版　<small>{{ record.updated_at|date:"Y-m-d H:i" }}</small>　→</span>
-  </a>
-  {% endwith %}
-{% empty %}
-  <section class="panel empty">
-    {% if kind == "resume" %}
-      <h2>还没有简历初稿</h2>
-      <p>先导入一份已有简历，核对正文后再添加目标岗位。</p>
-      <a href="{% url 'settings' %}">配置我的模型</a>　·　<a href="{% url 'new_job' %}">先粘贴 JD</a>
-    {% else %}
-      <h2>还没有目标岗位</h2>
-      <p>只需岗位名称、公司和 JD 原文，链接可选。</p>
-      <span class="badge">用户提供／外部未核验</span>
-    {% endif %}
-  </section>
-{% endfor %}
+  {% endfor %}
+</section>
+
+{% if kind == "resume" and records %}
+<section class="card-quiet" style="margin-top:18px">
+  <div class="between">
+    <p class="small mb-0">按岗终审与 PDF 导出已接入真实 M6；留存与删除仍为 M7 规划，可在演示中预览。</p>
+    <a class="btn" data-variant="outline" data-size="sm" href="{% url 'demo_dashboard' %}">打开完整流程演示</a>
+  </div>
+</section>
+{% endif %}
 {% endblock %}

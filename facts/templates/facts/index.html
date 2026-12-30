@@ -1,27 +1,52 @@
 {% extends "facts/base.html" %}
 {% block profile %}
-<div class="heading">
-  <div><h1>个人档案</h1><p>从已有简历提取草稿，逐项核对后再按岗选用。</p></div>
-  <a class="button" href="{% url 'new_resume' %}">导入初稿</a>
+<div class="page-head">
+  <div class="page-head-main">
+    <p class="eyebrow">真实数据 · M3 事实档案</p>
+    <h1>个人档案</h1>
+    <p class="lead">从已有简历版本提取草稿，逐项核对、确认后再按岗位显式选用。确认后的事实版本与选用关系保存在真实账户中。</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn" data-variant="outline" href="{% url 'resumes' %}">简历初稿</a>
+    <a class="btn" href="{% url 'new_resume' %}">导入初稿</a>
+  </div>
 </div>
 {% if sources %}
-<section class="panel">
-  <h2>选择简历版本</h2>
-  <div class="versions">
-    {% for source in sources %}
-      <a href="{% url 'facts:source' source.pk %}">{{ source.record.title }} · 第 {{ source.number }} 版 · #{{ source.record_id }}</a>
-    {% endfor %}
+  <section class="card" aria-labelledby="sources-title">
+    <div class="card-head">
+      <div>
+        <h2 id="sources-title">选择简历版本开始提取</h2>
+        <p class="card-note">每个简历版本独立提取与授权；修正版不会覆盖旧版事实。</p>
+      </div>
+    </div>
+    <div class="stack" style="gap:8px">
+      {% for source in sources %}
+        <a class="card panel row" style="box-shadow:none;margin:0" href="{% url 'facts:source' source.pk %}">
+          <div>
+            <strong>{{ source.record.title }} · 第 {{ source.number }} 版</strong>
+            <div><small>#{{ source.record_id }} · 保存于 {{ source.created_at|date:"Y-m-d H:i" }}</small></div>
+          </div>
+          <span class="btn" data-variant="outline" data-size="sm" aria-hidden="true">提取与核对 →</span>
+        </a>
+      {% endfor %}
+    </div>
+  </section>
+
+  <div class="section-title" style="margin-top:22px">
+    <h2>经历库</h2>
+    <nav class="job-switcher" aria-label="事实类别" style="margin-bottom:0">
+      <a {% if not category %}aria-current="page"{% endif %} href="{% url 'facts:index' %}">全部</a>
+      {% for value,label in categories %}
+        <a {% if category == value %}aria-current="page"{% endif %} href="?category={{ value }}">{{ label }}</a>
+      {% endfor %}
+    </nav>
   </div>
-</section>
-<h2>经历库</h2>
-<nav aria-label="事实类别">
-  <a {% if not category %}aria-current="page"{% endif %} href="{% url 'facts:index' %}">全部</a>
-  {% for value,label in categories %}
-    <a {% if category == value %}aria-current="page"{% endif %} href="?category={{ value }}">{{ label }}</a>
-  {% endfor %}
-</nav>
-{% include "facts/list.html" %}
+  {% include "facts/list.html" %}
 {% else %}
-<p class="panel empty">先上传文本型 PDF 或粘贴简历，再开始建立档案。</p>
+  <div class="empty-state">
+    <h2>还没有可提取的简历版本</h2>
+    <p>先上传文本型 PDF 或粘贴简历，再开始逐项建立经历档案。</p>
+    <a class="btn" href="{% url 'new_resume' %}">导入简历初稿</a>
+  </div>
 {% endif %}
 {% endblock %}

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}手贴岗位 JD · 演示{% endblock %}
+{% block content %}
+{% include "partials/task_header.html" %}
+<div class="narrow">
+  <a class="back-link" href="{{ back_url }}">← 返回找岗位</a>
+  <section class="card panel form-panel">
+    <p class="kicker">第 3 步 · 手贴岗位 JD</p>
+    <h1>粘贴一个目标岗位的 JD</h1>
+    <p class="stage-note">只需岗位名称、公司与 JD 原文，链接可留空。保存后标记为“用户提供／外部未核验”；链接存在不等于已核验，也不会自动访问。该岗位只在当前演示会话中存在。</p>
+
+    {% if error %}
+      <div class="alert alert-danger" role="alert">
+        <span class="alert-icon" aria-hidden="true">!</span>
+        <div><strong>未保存：</strong>{{ error }}</div>
+      </div>
+    {% endif %}
+
+    <form method="post" class="form-card" data-dirty-check>
+      {% csrf_token %}
+      <div class="field-row">
+        <div class="field">
+          <label for="id_title">岗位名称</label>
+          <input id="id_title" name="title" type="text" value="{{ form.title }}" maxlength="160" required placeholder="例如：数据分析实习生" class="input">
+        </div>
+        <div class="field">
+          <label for="id_company">公司</label>
+          <input id="id_company" name="company" type="text" value="{{ form.company }}" maxlength="160" required placeholder="例如：某公司（虚构）" class="input">
+        </div>
+      </div>
+      <div class="field">
+        <label for="id_link">岗位链接（可选）</label>
+        <input id="id_link" name="link" type="url" value="{{ form.link }}" maxlength="300" placeholder="https://example.invalid/job/123" class="input">
+        <span class="field-hint">仅作记录，不会自动访问或核验。必须是 http(s) 链接或留空。</span>
+      </div>
+      <div class="field">
+        <label for="id_text">JD 原文</label>
+        <textarea id="id_text" name="text" rows="12" style="min-height:240px" required placeholder="粘贴完整岗位说明，每行一条要求更方便演示解析。" class="textarea">{{ form.text }}</textarea>
+        <span class="field-hint">演示会把较长的行粗略拆为“明确要求 / 加分项”，保存后可在岗位详情里逐条纠正。</span>
+      </div>
+      <p class="small" data-dirty-note hidden>有未保存输入。</p>
+      <div class="form-actions">
+        <button type="submit" class="btn">保存手贴 JD</button>
+        <a class="btn" data-variant="ghost" href="{{ back_url }}">取消</a>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}

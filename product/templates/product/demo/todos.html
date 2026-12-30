@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}待办与提醒 · 演示{% endblock %}
+{% block content %}
+{% include "partials/task_header.html" %}
+<div class="stage-head">
+  <div>
+    <p class="kicker">版本与提醒</p>
+    <h1>待办与留存到期提醒</h1>
+    <p class="stage-note">按当前会话状态实时计算：待确认经历、待处理提案、需复核版本，以及 90 天留存到期前 7 天与 1 天的提醒。</p>
+  </div>
+  <div class="stage-actions">
+    <a class="btn" data-variant="outline" href="{{ retention_url }}">留存与删除</a>
+    <a class="btn" data-variant="outline" href="{% url 'demo_versions' %}">按岗版本</a>
+  </div>
+</div>
+
+{% if count %}
+<div class="split-layout">
+  <div class="stack">
+    <section class="card panel" aria-labelledby="tasks-title">
+      <div class="panel-head">
+        <h2 id="tasks-title">流程待办</h2>
+        <span class="small muted">{{ tasks|length }} 项</span>
+      </div>
+      {% for item in tasks %}
+      <div class="list-row static">
+        <span>
+          <strong>{{ item.title }}</strong>
+          <small>{{ item.status }} · {{ item.description }}</small>
+        </span>
+        <a class="btn" data-variant="outline" data-size="sm" href="{{ item.url }}">{{ item.action }} →</a>
+      </div>
+      {% empty %}
+      <p class="empty-line">流程待办已清空。</p>
+      {% endfor %}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card panel" aria-labelledby="reminders-title">
+      <div class="panel-head">
+        <h2 id="reminders-title">留存到期提醒</h2>
+        <span class="small muted">{{ reminders|length }} 条</span>
+      </div>
+      <p class="panel-note small muted">只有主动编辑、明确复用或续留才重算 90 天；查看不重置计时。到期前 7 天与 1 天各提醒一次。</p>
+      {% for item in reminders %}
+      <div class="list-row static">
+        <span class="status {% if item.status_tone == 'danger' %}status-danger{% else %}status-warn{% endif %}">{{ item.status }}</span>
+        <span style="flex:1"><strong>{{ item.title }}</strong><small>{{ item.description }}</small></span>
+        <a class="btn" data-variant="outline" data-size="sm" href="{{ item.url }}">{{ item.action }}</a>
+      </div>
+      {% empty %}
+      <p class="empty-line">当前没有 7 天内到期的留存提醒。</p>
+      {% endfor %}
+    </section>
+  </div>
+</div>
+{% else %}
+<section class="card panel empty-panel">
+  <h2>当前没有待办与提醒</h2>
+  <p>所有经历已确认、提案已处理、审批有效，且没有临近到期的留存。</p>
+  <a class="btn" href="{% url 'demo_dashboard' %}">返回工作台</a>
+</section>
+{% endif %}
+{% endblock %}

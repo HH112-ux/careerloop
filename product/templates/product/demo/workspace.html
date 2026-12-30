@@ -1,0 +1,238 @@
+{% extends "base.html" %}
+{% block title %}审核逐条改写 · {{ job.title }}{% endblock %}
+{% block content %}
+{% include "partials/task_header.html" %}
+<div class="stage-head">
+  <div>
+    <p class="kicker">第 5 步 · 审核针对这个岗位的逐条改写</p>
+    <h1>{{ job.title }} · {{ job.company }}</h1>
+    <p class="stage-note">每条改写都标明对应 JD 原句与已确认事实。逐条接受、编辑后接受或拒绝；全部处理并保存后，才会形成可终审的新版本。</p>
+  </div>
+  <div class="stage-actions">
+    <a class="btn" data-variant="outline" href="{{ match_url }}">查看匹配报告</a>
+    <a class="btn" data-variant="outline" href="{{ preview_url }}">预览当前草稿</a>
+  </div>
+</div>
+
+{% if progress.dirty %}
+<div class="alert alert-warning" role="status">
+  <span class="alert-icon" aria-hidden="true">!</span>
+  <div><strong>有未保存的修改：</strong>当前是第 {{ progress.saved_version }} 版之后的工作草稿，尚未形成新版本，不能终审或导出。请处理完提案后保存。</div>
+</div>
+{% endif %}
+
+{% if active_proposal %}
+<div class="review-workbench">
+  <aside class="card review-rail" aria-label="改写提案列表">
+    <div class="rail-head">
+      <span>改写提案</span>
+      <span class="small muted">{{ total_count }} 条 · {% if pending_count %}<strong class="rail-pending-count">待处理 {{ pending_count }}</strong>{% else %}待处理 0{% endif %}</span>
+    </div>
+    <ol class="rail-list">
+      {% for proposal in proposals %}
+      <li>
+        <a class="rail-item{% if proposal.is_active %} is-active{% endif %}" href="{{ proposal.detail_url }}" {% if proposal.is_active %}aria-current="true"{% endif %}>
+          <span class="rail-top">
+            <span class="type-tag">{{ proposal.type }}</span>
+            {% if proposal.status == 'pending' %}
+            <span class="badge rail-status" data-variant="primary"><span aria-hidden="true">!</span>{{ proposal.status_label }}</span>
+            {% else %}
+            <span class="status {% if proposal.status == 'accepted' %}status-ok{% elif proposal.status == 'rejected' %}status-muted{% elif proposal.status == 'needs_review' %}status-danger{% else %}status-warn{% endif %}">{{ proposal.status_label }}</span>
+            {% endif %}
+          </span>
+          <span class="rail-title">{{ proposal.title }}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ol>
+  </aside>
+
+  <section class="card review-detail" aria-labelledby="proposal-title">
+    <header class="review-detail-head">
+      <div>
+        <p class="kicker">{{ active_proposal.type }}提案</p>
+        <h2 id="proposal-title">{{ active_proposal.title }}</h2>
+      </div>
+      {% if active_proposal.status == 'pending' %}
+      <span class="badge detail-status" data-variant="primary"><span aria-hidden="true">!</span>{{ active_proposal.status_label }}</span>
+      {% else %}
+      <span class="status {% if active_proposal.status == 'accepted' %}status-ok{% elif active_proposal.status == 'rejected' %}status-muted{% elif active_proposal.status == 'needs_review' %}status-danger{% else %}status-warn{% endif %}">{{ active_proposal.status_label }}</span>
+      {% endif %}
+    </header>
+
+    {% if active_proposal.block_reason %}
+    <div class="alert alert-warning" role="alert">
+      <span class="alert-icon" aria-hidden="true">!</span>
+      <div><strong>暂不能接受：</strong>{{ active_proposal.block_reason }}</div>
+    </div>
+    {% endif %}
+    {% if active_proposal.depends_label %}
+    <p class="small muted">依赖提案：{{ active_proposal.depends_label }}（需先处理前一条）。</p>
+    {% endif %}
+
+    <div class="diff-block" role="group" aria-label="原文与建议文本对比">
+      <div class="diff-row diff-before">
+        <div class="diff-label">
+          <span class="badge diff-tag" data-variant="outline">原文</span>
+          <span class="diff-label-note">当前简历内容</span>
+        </div>
+        <p class="diff-text">{{ active_proposal.original }}</p>
+      </div>
+      <div class="diff-row diff-after">
+        <div class="diff-label">
+          <span class="badge diff-tag" data-variant="primary">建议文本</span>
+          <span class="diff-label-note">接受后替换原文</span>
+        </div>
+        <p class="diff-text">{% if active_proposal.edited_text %}{{ active_proposal.edited_text }}{% else %}{{ active_proposal.proposed }}{% endif %}</p>
+      </div>
+    </div>
+
+    <dl class="evidence-grid">
+      <dt>为什么改</dt><dd>{{ active_proposal.reason }}</dd>
+      <dt>对应 JD 原句</dt><dd>{{ active_proposal.jd_quote }}</dd>
+      <dt>事实依据</dt>
+      <dd>
+        {% for fact in active_proposal.fact_refs %}
+          <div class="fact-ref-line">
+            <span>{{ fact.text }}</span>
+            <span class="status {% if fact.status_label == '已确认' and fact.selected %}status-ok{% else %}status-warn{% endif %}">{{ fact.status_label }}{% if not fact.selected %} · 未为本岗选用{% endif %}</span>
+            {% if fact.url %}<a class="small" href="{{ fact.url }}">查看</a>{% endif %}
+          </div>
+        {% empty %}
+          <span class="small muted">不引用事实（仅删除或排序现有正文，不新增事实主张）。</span>
+        {% endfor %}
+      </dd>
+    </dl>
+
+    {% if active_proposal.status == "pending" or active_proposal.status == "needs_review" %}
+    <div class="proposal-actions">
+      <form method="post" action="{{ active_proposal.action_url }}" class="inline-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="accept">
+        <input type="hidden" name="proposal_id" value="{{ active_proposal.id }}">
+        <button type="submit" class="btn" {% if not active_proposal.can_accept %}disabled{% endif %}>
+          {% if pending_count > 1 %}接受此条并看下一条{% else %}接受此条改写{% endif %} <span aria-hidden="true">→</span>
+        </button>
+      </form>
+      <form method="post" action="{{ active_proposal.action_url }}" class="inline-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="reject">
+        <input type="hidden" name="proposal_id" value="{{ active_proposal.id }}">
+        <button type="submit" class="btn" data-variant="outline">拒绝，保持原文</button>
+      </form>
+    </div>
+    {% if active_proposal.can_edit %}
+    <details class="disclosure">
+      <summary>先改措辞，再接受（只能写引用事实支持的内容）</summary>
+      <div class="details-body">
+        <form method="post" action="{{ active_proposal.action_url }}" class="form-card compact-form" data-dirty-check>
+          {% csrf_token %}
+          <input type="hidden" name="action" value="edit_accept">
+          <input type="hidden" name="proposal_id" value="{{ active_proposal.id }}">
+          <div class="field">
+            <label for="edited_text">修改后的文字（不超过 120 字）</label>
+            <textarea id="edited_text" name="edited_text" rows="2" maxlength="120" required class="textarea">{{ active_proposal.edited_text|default:active_proposal.proposed }}</textarea>
+            <span class="field-hint">不能加入引用事实不支持的技能、数字或收益；保存时会重新核对。</span>
+          </div>
+          <p class="small" data-dirty-note hidden>有未保存修改。</p>
+          <div class="form-actions"><button type="submit" class="btn" data-variant="outline" data-size="sm">保存修改并接受</button></div>
+        </form>
+      </div>
+    </details>
+    {% endif %}
+    {% else %}
+    <div class="decision-note">
+      <span class="status {% if active_proposal.status == 'accepted' %}status-ok{% else %}status-muted{% endif %}">{{ active_proposal.status_label }}</span>
+      <span class="small muted">{{ active_proposal.status_note }}</span>
+    </div>
+    {% endif %}
+
+    <nav class="proposal-nav" aria-label="切换提案">
+      {% if active_proposal.prev_id %}<a href="{{ base_workspace_url }}?p={{ active_proposal.prev_id }}">← 上一条</a>{% else %}<span></span>{% endif %}
+      {% if active_proposal.next_id %}<a href="{{ base_workspace_url }}?p={{ active_proposal.next_id }}">下一条 →</a>{% else %}<span></span>{% endif %}
+    </nav>
+
+    {% if advisories %}
+    <div class="advisory-list">
+      {% for note in advisories %}<p class="small muted">{{ note }}</p>{% endfor %}
+    </div>
+    {% endif %}
+  </section>
+</div>
+
+<section class="card panel" aria-labelledby="draft-title">
+  <div class="panel-head">
+    <h2 id="draft-title">当前正文（工作草稿）</h2>
+    <span class="small muted">{% if progress.dirty %}有未保存修改{% else %}与已保存第 {{ progress.saved_version }} 版一致{% endif %}</span>
+  </div>
+  <div class="doc-body lined">
+    <ol class="resume-lines">
+      {% for line in lines %}
+      <li class="resume-line"><span class="line-num" aria-hidden="true">{{ line.number }}</span><span class="line-text">{{ line.text }}</span></li>
+      {% empty %}
+      <li class="resume-line"><span class="line-text">（暂无正文）</span></li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>
+
+<div class="card sticky-bar" role="region" aria-label="保存与终审">
+  <div class="sticky-left">
+    <form method="post" action="{{ action_url }}" class="inline-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save">
+      <button type="submit" class="btn"{% if pending_count or not progress.dirty %} data-variant="outline"{% endif %} {% if not progress.dirty %}disabled{% endif %}>保存为第 {{ progress.saved_version|add:1 }} 版</button>
+    </form>
+    {% if progress.dirty %}
+    <form method="post" action="{{ action_url }}" class="inline-form" data-confirm="返回最近保存状态会撤销本次未保存的正文与提案决定，继续？">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="discard">
+      <button type="submit" class="btn" data-variant="ghost">放弃未保存修改</button>
+    </form>
+    {% endif %}
+    {% if undo.available %}
+    <form method="post" action="{{ undo.url }}" class="inline-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="undo">
+      <button type="submit" class="btn" data-variant="ghost">撤销上一步</button>
+    </form>
+    {% endif %}
+  </div>
+  <div class="sticky-right">
+    {% if pending_count %}
+      <span class="small muted">还有 {{ pending_count }} 条待处理</span>
+    {% elif progress.dirty %}
+      <span class="small muted">保存后进入终审</span>
+    {% else %}
+      <a class="btn" href="{{ review_url }}">去终审并导出 <span aria-hidden="true">→</span></a>
+    {% endif %}
+  </div>
+</div>
+
+{% elif no_proposals %}
+<section class="card panel empty-panel">
+  <h2>这份岗位无需逐条改写</h2>
+  <p>匹配完成，但没有生成可写入的改写提案（没有已确认事实支持的表达缺口，或你已拒绝全部提案）。当前正文保持不变，可以直接进入终审。{% if progress.dirty %} 注意：仍有未保存修改，请先保存或放弃。{% endif %}</p>
+  <div class="stage-actions">
+    {% if progress.dirty %}
+    <form method="post" action="{{ action_url }}" class="inline-form">
+      {% csrf_token %}<input type="hidden" name="action" value="save">
+      <button type="submit" class="btn">保存为第 {{ progress.saved_version|add:1 }} 版并去终审</button>
+    </form>
+    {% else %}
+    <a class="btn" href="{{ review_url }}">去终审并导出 <span aria-hidden="true">→</span></a>
+    {% endif %}
+    <a class="btn" data-variant="outline" href="{{ match_url }}">查看匹配报告</a>
+    <a class="btn" data-variant="outline" href="{{ preview_url }}">预览当前正文</a>
+  </div>
+</section>
+{% else %}
+<section class="card panel empty-panel">
+  <h2>还没有改写提案</h2>
+  <p>请先完成匹配分析，再回到这里逐条审核。</p>
+  <div class="stage-actions"><a class="btn" href="{{ match_url }}">去匹配分析 →</a></div>
+</section>
+{% endif %}
+
+{% include "partials/flow_footer.html" with prev_label="看匹配与证据" prev_url=match_url next_label="下一步：终审并导出" next_url=review_url next_note="全部提案处理并保存后，进入终审核对并导出同版 PDF。" %}
+{% endblock %}

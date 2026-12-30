@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}修正正文 · {{ resume.title }}{% endblock %}
+{% block content %}
+{% include "partials/task_header.html" %}
+<div class="narrow">
+  <a class="back-link" href="{{ back_url }}">← 返回简历</a>
+  <section class="card panel form-panel">
+    <p class="kicker">第 1 步 · 另存新版本</p>
+    <h1>修正「{{ resume.title }}」</h1>
+    <p class="stage-note">当前为第 {{ current_version }} 版。保存后生成第 {{ current_version|add:1 }} 版，原稿与历史仍保留；如其他人已更新版本，会提示冲突而不是覆盖。</p>
+
+    {% if error %}
+      <div class="alert alert-danger" role="alert">
+        <span class="alert-icon" aria-hidden="true">!</span>
+        <div><strong>未保存：</strong>{{ error }}</div>
+      </div>
+    {% endif %}
+
+    <form method="post" class="form-card" data-dirty-check>
+      {% csrf_token %}
+      <input type="hidden" name="version" value="{{ current_version }}">
+      <div class="field">
+        <label for="id_text">简历正文（第 {{ current_version|add:1 }} 版草稿）</label>
+        <textarea id="id_text" name="text" rows="14" style="min-height:300px" required class="textarea">{{ text }}</textarea>
+        <span class="field-hint">修正不会覆盖第 1 版原稿；保存后 90 天留存计时会按主动编辑重算。</span>
+      </div>
+      <p class="small" data-dirty-note hidden>有未保存修改。保存为新版本后生效。</p>
+      <div class="form-actions">
+        <button type="submit" class="btn">保存为第 {{ current_version|add:1 }} 版</button>
+        <a class="btn" data-variant="ghost" href="{{ back_url }}">取消</a>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}

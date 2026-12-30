@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% block title %}{{ job.title }} · 演示岗位{% endblock %}
+{% block content %}
+{% include "partials/task_header.html" %}
+<div class="stage-head">
+  <div>
+    <a class="back-link" href="{{ back_url }}">← 返回找岗位</a>
+    <p class="kicker">第 3 步 · 岗位详情与 JD 解析</p>
+    <h1>{{ job.title }}</h1>
+    <p class="stage-note">{{ job.company }} · {{ job.source_type }} · {{ job.status }}{% if job.cached %} · 缓存内容{% endif %}</p>
+  </div>
+  <div class="stage-actions">
+    <form method="post" action="{{ select_url }}" class="inline-form">
+      {% csrf_token %}<input type="hidden" name="next" value="job">
+      <button type="submit" class="btn" data-variant="outline">{% if is_selected %}已选定此岗位{% else %}选定此岗位{% endif %}</button>
+    </form>
+    <a class="btn" href="{{ match_url }}">去匹配分析 <span aria-hidden="true">→</span></a>
+  </div>
+</div>
+
+{% if not is_latest %}
+<div class="alert alert-warning" role="alert">
+  <span class="alert-icon" aria-hidden="true">!</span>
+  <div><strong>正在查看历史 JD 版本（第 {{ viewing.number }} 版）：</strong>历史版本只读，解析条目仅供回看。{% if match.status == "stale" %} 当前匹配报告已失效。{% endif %} <a href="{{ job_url }}">返回最新第 {{ latest_number }} 版</a></div>
+</div>
+{% endif %}
+
+<div class="split-layout">
+  <div class="stack">
+    <section class="card panel" aria-labelledby="jd-text-title">
+      <div class="panel-head">
+        <h2 id="jd-text-title">JD 原文 · 第 {{ viewing.number }} 版{% if viewing.number == latest_number %} · 最新{% endif %}</h2>
+        <span class="status {% if evaluation.group == '符合' %}status-ok{% elif evaluation.group == '不符合' %}status-danger{% else %}status-warn{% endif %}">三态评估：{{ evaluation.group }}</span>
+      </div>
+      <div class="jd-text">{{ viewing.text }}</div>
+      <dl class="kv small">
+        <dt>岗位链接</dt><dd>{% if job.link %}<span class="mono">{{ job.link }}</span>{% else %}未填写（用户提供／外部未核验）{% endif %}</dd>
+        <dt>来源与快照</dt><dd>{{ job.source_type }} · 获取于 {{ job.fetched_at }} · 核验：{{ job.verified_at }}</dd>
+        <dt>薪资 / 办公</dt><dd>{{ job.salary }} · {{ job.mode }} · 每周到岗 {% if job.schedule_days %}{{ job.schedule_days }} 天{% else %}未披露{% endif %}</dd>
+      </dl>
+      <div class="version-tabs" aria-label="JD 版本">
+        {% for version in versions %}
+          <a href="{{ version.url }}" {% if version.viewing %}aria-current="page"{% endif %}>第 {{ version.number }} 版{% if version.is_current %} · 最新{% endif %}</a>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="card panel" aria-labelledby="parsed-title">
+      <div class="panel-head">
+        <h2 id="parsed-title">解析条目与纠正</h2>
+        <span class="small muted">明确要求 / 加分项 / 系统推断 独立标注</span>
+      </div>
+      {% for item in parsed_items %}
+      <article class="parsed-item">
+        <div class="parsed-head">
+          <span class="kind-tag">{{ item.kind }}</span>
+          {% if item.original_kind != item.kind %}<span class="small muted">原为{{ item.original_kind }}</span>{% endif %}
+          <strong>{{ item.label }}</strong>
+        </div>
+        <p class="small muted">JD 原句：{{ item.quote }}</p>
+        {% if is_latest %}
+        <details class="disclosure">
+          <summary>纠正此条</summary>
+          <div class="details-body">
+            <form method="post" action="{{ item.edit_url }}" class="form-card">
+              {% csrf_token %}
+              <div class="field-row">
+                <div class="field">
+                  <label for="kind_{{ item.id }}">条目类型</label>
+                  <select id="kind_{{ item.id }}" name="kind" class="select">
+                    <option value="明确要求" {% if item.kind == "明确要求" %}selected{% endif %} {% if item.original_kind == "系统推断" %}disabled{% endif %}>明确要求{% if item.original_kind == "系统推断" %}（系统推断不可升格）{% endif %}</option>
+                    <option value="加分项" {% if item.kind == "加分项" %}selected{% endif %}>加分项</option>
+                    <option value="系统推断" {% if item.kind == "系统推断" %}selected{% endif %}>系统推断</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="label_{{ item.id }}">条目标题</label>
+                  <input id="label_{{ item.id }}" name="label" type="text" value="{{ item.label }}" required class="input">
+                </div>
+              </div>
+              <div class="field">
+                <label for="quote_{{ item.id }}">JD 原句</label>
+                <textarea id="quote_{{ item.id }}" name="quote" rows="2" required class="textarea">{{ item.quote }}</textarea>
+              </div>
+              <div class="form-actions"><button type="submit" class="btn" data-size="sm">保存纠正</button></div>
+            </form>
+          </div>
+        </details>
+        {% endif %}
+      </article>
+      {% empty %}
+        <p class="empty-line">这份 JD 还没有解析条目。</p>
+      {% endfor %}
+    </section>
+
+    {% if is_latest %}
+    <section class="card panel" aria-labelledby="jd-version-title">
+      <div class="panel-head">
+        <h2 id="jd-version-title">JD 换版</h2>
+        <span class="small muted">原文变化时保留旧版并让旧报告失效</span>
+      </div>
+      <p class="small muted">粘贴修订后的完整 JD 原文保存为新版本。旧版本保留，匹配报告与审批会标记失效或需复核；未变原文不会新增版本。</p>
+      <details class="disclosure">
+        <summary>编辑 JD 并保存为新版本</summary>
+        <div class="details-body">
+          <form method="post" action="{{ new_version_url }}" class="form-card" data-dirty-check>
+            {% csrf_token %}
+            <div class="field">
+              <label for="id_jd_text">新版本 JD 原文</label>
+              <textarea id="id_jd_text" name="text" rows="10" style="min-height:220px" required class="textarea">{{ viewing.text }}</textarea>
+            </div>
+            <p class="small" data-dirty-note hidden>原文已改动，保存后生成 JD 新版本。</p>
+            <div class="form-actions"><button type="submit" class="btn" data-variant="outline">保存为 JD 新版本</button></div>
+          </form>
+        </div>
+      </details>
+    </section>
+    {% endif %}
+  </div>
+
+  <div class="stack">
+    <section class="card panel" aria-labelledby="eval-title">
+      <div class="panel-head">
+        <h2 id="eval-title">条件核对</h2>
+        <span class="status {% if evaluation.group == '符合' %}status-ok{% elif evaluation.group == '不符合' %}status-danger{% else %}status-warn{% endif %}">{{ evaluation.group }}</span>
+      </div>
+      <p class="small muted">偏好命中 {{ evaluation.preference_hits }} 项 · 硬条件 {{ evaluation.hard_count }} 项{% if evaluation.no_hard %} · 未设硬条件{% endif %}</p>
+      <ul class="checks">
+        {% for check in evaluation.checks %}
+        <li class="check-row">
+          <span class="check-state" data-state="{{ check.state }}">{% if check.state == "符合" or check.state == "偏好命中" %}✓{% elif check.state == "不符合" %}✕{% elif check.state == "信息不足" %}?{% else %}◇{% endif %} {{ check.state }}</span>
+          <div><strong>{{ check.label }}</strong><span class="check-evidence">{{ check.evidence }}</span><span class="check-quote">{{ check.job_quote }}</span></div>
+        </li>
+        {% empty %}
+        <li class="small muted">还没有设置条件。去“找岗位”解析或确认意向。</li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <section class="card panel" aria-labelledby="job-status-title">
+      <div class="panel-head"><h2 id="job-status-title">岗位进展</h2></div>
+      <dl class="kv">
+        <dt>匹配报告</dt><dd><span class="status">{{ match.status_label }}</span></dd>
+        {% if match.stale_reason %}<dt>失效原因</dt><dd class="small text-danger">{{ match.stale_reason }}</dd>{% endif %}
+        {% if match.last_error %}<dt>错误</dt><dd class="small text-danger">{{ match.last_error }}</dd>{% endif %}
+        <dt>按岗版本</dt><dd>{{ status_label }}</dd>
+        <dt>终审审批</dt><dd><span class="status {% if approval.valid %}status-ok{% elif approval.exists %}status-danger{% endif %}">{{ approval.status_label }}</span></dd>
+      </dl>
+      <div class="panel-foot">
+        <a class="btn" data-variant="outline" data-size="sm" href="{{ workspace_url }}">改写审核</a>
+        <a class="btn" data-variant="outline" data-size="sm" href="{{ review_url }}">终审导出</a>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -1,7 +1,7 @@
 from cryptography.fernet import Fernet
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import login
+from django.contrib.auth import login, views as auth_views
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.forms import UserCreationForm
 from django.db import transaction
@@ -15,9 +15,17 @@ from django.views.decorators.http import require_http_methods
 from .discovery.jobs import evaluate, freshness, visible_jobs
 from .discovery.refresh import current
 from .discovery.source import allowed, permission_for
+from .formstyles import style_form_fields
 from .forms import ConfigForm, ImportForm, JobForm, TextForm
 from .models import Job, JobVersion, ModelConfig, Resume, ResumeVersion
 from .probe import probe
+
+
+class StyledLoginView(auth_views.LoginView):
+    """Django's LoginView with Basecoat classes on its built-in form widgets."""
+
+    def get_form(self, form_class=None):
+        return style_form_fields(super().get_form(form_class))
 
 
 @login_not_required
@@ -25,7 +33,7 @@ from .probe import probe
 def register(request):
     if request.user.is_authenticated:
         return redirect("resumes")
-    form = UserCreationForm(request.POST if request.method == "POST" else None)
+    form = style_form_fields(UserCreationForm(request.POST if request.method == "POST" else None))
     if form.is_valid():
         login(request, form.save())
         return redirect("resumes")
@@ -36,7 +44,7 @@ def register(request):
 @sensitive_post_parameters()
 def model_settings(request):
     config = ModelConfig.objects.filter(user=request.user).first() or ModelConfig(user=request.user)
-    form = ConfigForm(request.POST if request.method == "POST" else None, instance=config)
+    form = style_form_fields(ConfigForm(request.POST if request.method == "POST" else None, instance=config))
     if form.is_valid():
         if key := form.cleaned_data["api_key"]:
             config.encrypted_key = Fernet(settings.MODEL_ENCRYPTION_KEY).encrypt(key.encode()).decode()
@@ -86,7 +94,7 @@ def editor(request, kind, pk=None):
     latest = record.versions.first() if record else None
     form_type = (TextForm if record else ImportForm) if is_resume else JobForm
     initial = {k: getattr(latest, k) for k in form_type.base_fields} if latest else {}
-    form = form_type(request.POST if request.method == "POST" else None, request.FILES or None, initial=initial)
+    form = style_form_fields(form_type(request.POST if request.method == "POST" else None, request.FILES or None, initial=initial))
     if form.is_valid():
         data = form.cleaned_data.copy()
         with transaction.atomic():

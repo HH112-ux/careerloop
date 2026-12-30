@@ -1,27 +1,35 @@
 {% extends "base.html" %}
 {% block title %}{% if kind == "job" %}填写岗位{% else %}简历初稿{% endif %}{% endblock %}
 {% block content %}
-<section class="panel narrow">
-  {% if kind == "resume" %}
-    {% if record %}
-      <h1>修正初稿</h1><p>{{ record.title }} · 原稿和历次版本将保留。</p>
-      {% if record.original %}<a href="{% url 'original' record.pk %}">下载原始 PDF 核对</a>{% endif %}
+<div class="narrow">
+  <a class="back-link" href="{% if record %}{% url kind record.pk %}{% else %}{% url kind|add:'s' %}{% endif %}">← 取消并返回</a>
+  <section class="card">
+    {% if kind == "resume" %}
+      {% if record %}
+        <p class="eyebrow">真实数据 · M1 · 第 {{ version }} 版之后</p>
+        <h1>修正初稿</h1>
+        <p>{{ record.title }} · 原稿和历次版本将保留，保存后生成新版本。</p>
+        {% if record.original %}<p class="small"><a href="{% url 'original' record.pk %}">下载原始 PDF 核对</a></p>{% endif %}
+      {% else %}
+        <p class="eyebrow">真实数据 · M1</p>
+        <h1>导入初稿</h1>
+        <p>请选择一种方式。文本型 PDF 最大 5 MiB（5,242,880 字节），最多 5 页，不能加密。扫描件或乱码请直接粘贴文本。</p>
+      {% endif %}
     {% else %}
-      <h1>导入初稿</h1><p>请选择一种方式。文本型 PDF 最大 5 MiB（5,242,880 字节），最多 5 页，不能加密。扫描件或乱码请直接粘贴文本。</p>
+      <p class="eyebrow">真实数据 · M1 · 用户提供／外部未核验</p>
+      <h1>{% if record %}编辑岗位{% else %}新建岗位{% endif %}</h1>
+      <p>请粘贴完整岗位说明。链接仅作记录，不会自动访问或核验。</p>
     {% endif %}
-  {% else %}
-    <h1>{% if record %}编辑岗位{% else %}新建岗位{% endif %}</h1>
-    <span class="badge">用户提供／外部未核验</span>
-    <p>请粘贴完整岗位说明。链接仅作记录，不会自动访问。</p>
-  {% endif %}
-  <form method="post" {% if kind == "resume" and not record %}enctype="multipart/form-data"{% endif %}>
-    {% csrf_token %}
-    {% if record %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
-    {{ form.as_div }}
-    <div class="actions">
-      <button>{% if record %}保存为新版本{% else %}保存并查看{% endif %}</button>
-      <a href="{% if record %}{% url kind record.pk %}{% else %}{% url kind|add:'s' %}{% endif %}">取消</a>
-    </div>
-  </form>
-</section>
+    <form method="post" class="form-card" {% if kind == "resume" and not record %}enctype="multipart/form-data"{% endif %} data-dirty-check>
+      {% csrf_token %}
+      {% if record %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
+      {{ form.as_div }}
+      <p class="small" data-dirty-note hidden>有未保存修改。</p>
+      <div class="actions">
+        <button class="btn" type="submit">{% if record %}保存为新版本{% else %}保存并查看{% endif %}</button>
+        <a class="btn" data-variant="ghost" href="{% if record %}{% url kind record.pk %}{% else %}{% url kind|add:'s' %}{% endif %}">取消</a>
+      </div>
+    </form>
+  </section>
+</div>
 {% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}删除影响确认{% endblock %}
+{% block content %}
+<div class="narrow">
+  <a class="back-link" href="{{ cancel_url }}">← 取消并返回</a>
+  <section class="card panel danger-panel">
+    <p class="kicker">删除前影响说明 · {{ kind_label }}</p>
+    <h1>删除「{{ name }}」？</h1>
+    <p class="stage-note">请先核对以下影响。确认后会立即执行删除，无法撤销；旧链接与历史不再提供已删内容。</p>
+
+    {% for section in sections %}
+      <div class="impact-block">
+        <div class="impact-head">
+          <span class="status {% if section.tone == 'danger' %}status-danger{% elif section.tone == 'warning' %}status-warn{% endif %}">{% if section.tone == 'danger' %}高影响{% elif section.tone == 'warning' %}需注意{% else %}说明{% endif %}</span>
+          <strong>{{ section.title }}</strong>
+        </div>
+        <ul class="impact-list">
+          {% for item in section.items %}<li>{{ item }}</li>{% endfor %}
+        </ul>
+      </div>
+    {% endfor %}
+
+    {% if points %}
+    <div class="impact-block muted-block">
+      <strong>请确认</strong>
+      <ul class="impact-list">
+        {% for point in points %}<li>{{ point }}</li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    <form method="post" action="{{ confirm_url }}" class="approval-actions">
+      {% csrf_token %}
+      <button type="submit" class="btn" data-variant="destructive">{{ confirm_label }}</button>
+      <a class="btn" data-variant="outline" href="{{ cancel_url }}">取消，不删除</a>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}异常演练与其他状态 · 演示{% endblock %}
+{% block content %}
+{% include "partials/task_header.html" %}
+<div class="stage-head">
+  <div>
+    <p class="kicker">辅助入口 · 异常演练</p>
+    <h1>异常与其他状态演练</h1>
+    <p class="stage-note">主任务只保留一条清晰路径。审批失效、JD 换版、经历矛盾、90 天到期、重复岗位与删除影响放在这里，需要时再进入。</p>
+  </div>
+  <div class="stage-actions">
+    <a class="btn" data-variant="outline" href="{{ versions_url }}">按岗版本</a>
+    <a class="btn" data-variant="outline" href="{{ todos_url }}">待办与提醒</a>
+    <a class="btn" data-variant="outline" href="{{ account_url }}">账户与设置</a>
+  </div>
+</div>
+
+<section class="card panel" aria-labelledby="scenario-list-title">
+  <div class="panel-head">
+    <h2 id="scenario-list-title">可演练的状态</h2>
+    <span class="small muted">{{ items|length }} 项 · 全部为虚构演示数据</span>
+  </div>
+  {% for item in items %}
+  <article class="scenario-row">
+    <div class="scenario-main">
+      <span class="status {% if item.tone == 'ok' %}status-ok{% elif item.tone == 'warn' %}status-warn{% else %}status-muted{% endif %}">{% if item.tone == 'ok' %}正常{% elif item.tone == 'warn' %}需处理{% else %}说明{% endif %}</span>
+      <div>
+        <h3>{{ item.title }}</h3>
+        <p class="small muted">{{ item.detail }}</p>
+      </div>
+    </div>
+    <a class="btn" data-variant="outline" data-size="sm" href="{{ item.url }}">{{ item.label }} →</a>
+  </article>
+  {% empty %}
+  <p class="empty-line">当前会话没有可演练的异常项。</p>
+  {% endfor %}
+</section>
+
+<section class="secondary-strip">
+  <div>
+    <h2>重新开始</h2>
+    <p class="small muted">“从头开始”会清空当前会话演示内容，进入空白工作台；“重置示例数据”恢复林舟的初始样本。</p>
+  </div>
+  <div class="row-actions">
+    <form method="post" action="{% url 'demo_start_fresh' %}" class="inline-form" data-confirm="从空白工作台开始会清空当前会话演示内容，继续？">
+      {% csrf_token %}<button type="submit" class="btn" data-variant="outline" data-size="sm">从头开始</button>
+    </form>
+    <form method="post" action="{{ reset_url }}" class="inline-form" data-confirm="重置会恢复初始虚构样本，继续？">
+      {% csrf_token %}<button type="submit" class="btn" data-variant="outline" data-size="sm">重置示例数据</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

@@ -8,14 +8,15 @@ from workspace import views
 from workspace.discovery.views import discover
 
 urlpatterns = [
+    path("", include("product.urls")),
     path("match/", include("matching.urls")),
     path("rewrite/", include("rewriting.urls")),
     path("facts/", include("facts.urls")),
-    path("login/", auth.LoginView.as_view(template_name="account.html", redirect_authenticated_user=True), name="login"),
+    path("login/", views.StyledLoginView.as_view(template_name="account.html", redirect_authenticated_user=True), name="login"),
     path("register/", views.register, name="register"),
     path("logout/", auth.LogoutView.as_view(), name="logout"),
     path("settings/", views.model_settings, name="settings"),
-    path("", views.records, {"kind": "resume"}, name="resumes"),
+    path("resumes/", views.records, {"kind": "resume"}, name="resumes"),
     path("discover/", discover, name="discover"),
     path("jobs/", views.records, {"kind": "job"}, name="jobs"),
     path("resumes/<int:pk>/original/", views.original, name="original"),

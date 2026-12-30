@@ -11,8 +11,8 @@
 </div>
 
 {% if invalid %}
-  <section class="panel">
-    <div class="heading">
+  <section class="card panel">
+    <div class="between">
       <div>
         <h1>改写工作台已失效</h1>
         <p>绑定：岗位 #{{ run.job_id }} / JD 版本 #{{ run.jd_version_id }} / 基线简历 #{{ run.resume_version_id }}</p>
@@ -22,13 +22,13 @@
     <div role="alert" class="notice error">{{ invalid_message }}</div>
     <p>旧正文、提案、决定与审批不会通过此链接继续展示或应用。</p>
     <div class="actions">
-      <a class="button" href="{{ matching_entry_url }}">回到岗位匹配核对并重跑</a>
+      <a class="btn" href="{{ matching_entry_url }}">回到岗位匹配核对并重跑</a>
       <a href="{% url 'rewriting:index' %}">返回按岗改写入口</a>
     </div>
   </section>
 {% else %}
-  <section class="panel">
-    <div class="heading">
+  <section class="card panel">
+    <div class="between">
       <div>
         <h1>{{ job.title }}</h1>
         <p>{{ job.company }} · 匹配运行 #{{ run.pk }}</p>
@@ -39,7 +39,7 @@
         {% endif %}
         {% if draft.state == "needs_review" %}<span class="badge">有提案待复核</span>{% endif %}
       </div>
-      <a class="button secondary" href="{{ job_workbench_url }}">岗位工作台</a>
+      <a class="btn" data-variant="outline" href="{{ job_workbench_url }}">岗位工作台</a>
     </div>
 
     {% if not match_state.valid %}
@@ -87,8 +87,8 @@
     </details>
   </section>
 
-  <section class="panel" id="authorization">
-    <div class="heading">
+  <section class="card panel" id="authorization">
+    <div class="between">
       <div>
         <h2>本次使用范围与“改写建议”独立授权</h2>
         <p>M4 的岗位分析授权不会自动用于改写。用途、接收方、字段范围或任一版本变化都必须重新授权。</p>
@@ -129,7 +129,7 @@
 
     {% if state.payload_error %}
       <div role="alert" class="notice error">{{ state.payload_error }}</div>
-      <div class="actions"><a class="button secondary" href="{{ matching_entry_url }}">回到岗位匹配核对并重跑</a></div>
+      <div class="actions"><a class="btn" data-variant="outline" href="{{ matching_entry_url }}">回到岗位匹配核对并重跑</a></div>
     {% elif state.payload %}
       <div class="rewrite-consent-box">
         <p><strong>仅针对本次范围授权：</strong>接收方 {{ state.config.base_url }} · {{ state.config.model }}；用途为生成待人工审核的简历改写提案；正文不会自动修改。</p>
@@ -138,16 +138,16 @@
           <input type="hidden" name="scope" value="{{ state.scope }}">
           <input type="hidden" name="request_token" value="{{ generation_token }}">
           <label class="consent">
-            <input type="checkbox" name="consent" value="on" {% if state.granted %}checked{% endif %}>
+            <input class="input" type="checkbox" name="consent" value="on" {% if state.granted %}checked{% endif %}>
             我已核对上述接收方、用途、字段范围、岗位/JD/简历/事实版本，并授权用于“改写建议”。
           </label>
           <div class="actions">
             {% if state.granted %}
-              <button name="action" value="generate">生成待审提案</button>
-              <button class="secondary" name="action" value="authorize">更新本次授权</button>
+              <button class="btn" name="action" value="generate">生成待审提案</button>
+              <button class="btn" data-variant="outline" name="action" value="authorize">更新本次授权</button>
             {% else %}
-              <button name="action" value="generate">授权并生成待审提案</button>
-              <button class="secondary" name="action" value="authorize">仅确认本次改写授权</button>
+              <button class="btn" name="action" value="generate">授权并生成待审提案</button>
+              <button class="btn" data-variant="outline" name="action" value="authorize">仅确认本次改写授权</button>
             {% endif %}
           </div>
         </form>
@@ -156,7 +156,7 @@
             {% csrf_token %}
             <input type="hidden" name="action" value="revoke">
             <input type="hidden" name="request_token" value="{{ revoke_token }}">
-            <button class="secondary subtle">撤回本次改写授权</button>
+            <button class="btn" data-variant="outline">撤回本次改写授权</button>
           </form>
         {% endif %}
         <small>已有提案的逐项审核不发送新内容；接受后草稿发生变化，再次生成需按新范围重新授权。生成结果只是待核验提案，不会直接改正文。模型失败、超时、结构非法或授权缺失都不会被当作“无需修改”。</small>
@@ -165,8 +165,8 @@
   </section>
 
   {% if latest_generation %}
-    <section class="panel generation-status">
-      <div class="heading">
+    <section class="card panel generation-status">
+      <div class="between">
         <div>
           <h2>最近一次改写生成 #{{ latest_generation.pk }}</h2>
           <p>{{ latest_generation.get_status_display }}{% if latest_generation.outcome %} · {{ latest_generation.get_outcome_display }}{% endif %} · {{ latest_generation.created_at|date:"Y-m-d H:i:s" }}</p>
@@ -198,14 +198,14 @@
   {% endif %}
 
   {% if content_locked %}
-    <section class="panel">
+    <section class="card panel">
       <h2>旧提案与草稿正文暂不展示</h2>
       <div role="alert" class="notice error">“改写建议”用途授权已撤回。旧提案、按岗草稿正文与生成结论不会通过此链接展示或应用；重新核对并授权后可继续操作。已保存数据未被删除。</div>
-      <div class="actions"><a class="button secondary" href="#authorization">回到授权区重新核对</a></div>
+      <div class="actions"><a class="btn" data-variant="outline" href="#authorization">回到授权区重新核对</a></div>
     </section>
   {% else %}
-    <section class="panel" id="draft">
-      <div class="heading">
+    <section class="card panel" id="draft">
+      <div class="between">
         <div>
           <h2>当前按岗草稿</h2>
           <p>已保存内容 · 第 {{ draft.body_version }} 版 · 绑定岗位 #{{ draft.job_id }} / JD 版本 #{{ draft.jd_version_id }} / 基线简历版本 #{{ draft.resume_version_id }}</p>
@@ -216,8 +216,8 @@
       <small>下方“编辑后接受”中的输入是未保存编辑，只有提交并通过同一事实/版本校验后才会改变这里。</small>
     </section>
 
-    <section class="panel" id="proposals">
-      <div class="heading">
+    <section class="card panel" id="proposals">
+      <div class="between">
         <div>
           <h2>逐项提案</h2>
           <p>原始提案、依据与决定记录均保留；接受/编辑后接受才改草稿，拒绝不改正文，撤销只撤回对应操作。</p>
@@ -240,8 +240,8 @@
     </section>
 
     {% if hints %}
-      <section class="panel" id="hints">
-        <div class="heading">
+      <section class="card panel" id="hints">
+        <div class="between">
           <div>
             <h2>需要核对／补充</h2>
             <p>这些断言缺少所选已确认事实支持，不生成可接受提案，也不计入必须处理的修改。</p>
@@ -259,7 +259,7 @@
     {% endif %}
   {% endif %}
 
-  <section class="panel">
+  <section class="card panel">
     <div class="actions">
       <a href="{{ job_workbench_url }}">岗位工作台</a>
       {% if matching_report_url %}<a href="{{ matching_report_url }}">查看有效匹配报告</a>{% endif %}

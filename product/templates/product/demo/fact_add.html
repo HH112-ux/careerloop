@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}补充经历 · 演示{% endblock %}
+{% block content %}
+{% include "partials/task_header.html" %}
+<div class="narrow">
+  <a class="back-link" href="{{ back_url }}">← 返回经历</a>
+  <section class="card panel form-panel">
+    <p class="kicker">第 2 步 · 手动补充</p>
+    <h1>补充一项真实经历</h1>
+    <p class="stage-note">只记录真实做过的事。保存后为待确认草稿，不会自动被任何岗位引用；确认后再在经历详情里为目标岗位显式选用。</p>
+
+    {% if error %}
+      <div class="alert alert-danger" role="alert">
+        <span class="alert-icon" aria-hidden="true">!</span>
+        <div><strong>未保存：</strong>{{ error }}</div>
+      </div>
+    {% endif %}
+
+    <form method="post" class="form-card" data-dirty-check>
+      {% csrf_token %}
+      <div class="field">
+        <label for="id_category">类别</label>
+        <select id="id_category" name="category" class="select">
+          {% for item in categories %}<option value="{{ item }}" {% if form.category == item %}selected{% endif %}>{{ item }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="id_text">事实表述</label>
+        <textarea id="id_text" name="text" rows="5" required placeholder="例如：独立核对重复报名记录，并向负责人解释统计口径。" class="textarea">{{ form.text }}</textarea>
+        <span class="field-hint">写清你实际做了什么、职责边界到哪里；不要写无法核实的收益或数字。</span>
+      </div>
+      <p class="small" data-dirty-note hidden>有未保存输入。</p>
+      <div class="form-actions">
+        <button type="submit" class="btn">保存为待确认草稿</button>
+        <a class="btn" data-variant="ghost" href="{{ back_url }}">取消</a>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+{% block title %}找岗位 · 演示{% endblock %}
+{% block content %}
+<div class="page-grid discover-page">
+  {% include "partials/task_header.html" %}
+
+  <header class="stage-head">
+    <h1>选一个岗位，按它的 JD 来看匹配</h1>
+    {% if all_items %}
+    <div class="stage-actions">
+      <a class="btn" data-variant="outline" data-size="sm" href="{{ manual_job_url }}">手贴一份 JD</a>
+    </div>
+    {% endif %}
+  </header>
+
+  {% if not all_items %}
+  <section class="empty discover-empty" aria-labelledby="discover-empty-title">
+    <header>
+      <figure>
+        <svg class="lucide lucide-search" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+      </figure>
+      <h2 id="discover-empty-title">还没有目标岗位</h2>
+      <p>先载入 3 个虚构示例岗位，或手贴一份 JD 开始条件核对。</p>
+    </header>
+    <footer>
+      <div class="empty-actions">
+        <form method="post" action="{{ sample_jobs_url }}" class="inline-form">
+          {% csrf_token %}
+          <button type="submit" class="btn">载入示例岗位</button>
+        </form>
+        <a class="btn" data-variant="outline" href="{{ manual_job_url }}">手贴一份 JD</a>
+      </div>
+    </footer>
+  </section>
+  {% else %}
+  <div class="job-workbench">
+    <aside class="card job-list-pane" data-size="sm" aria-label="岗位列表">
+      <div class="intent-box">
+        <details class="disclosure intent-edit">
+          <summary>
+            <span class="intent-summary">
+              <span class="intent-summary-label">求职条件</span>
+              <span class="intent-line">{{ intent.description }}</span>
+            </span>
+          </summary>
+          <div class="details-body">
+            <form method="post" action="{{ parse_url }}" class="form-card compact-form">
+              {% csrf_token %}
+              <div class="field" role="group">
+                <label for="intent_desc">用一句话说明想找什么岗位</label>
+                <textarea id="intent_desc" name="description" rows="2" class="textarea">{{ intent.description }}</textarea>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn" data-variant="outline" data-size="sm">解析为条件草稿</button>
+                {% if not consent_active %}<span class="small text-danger">意向解析授权已撤回，需先到“账户与设置”重新授权。</span>{% endif %}
+              </div>
+            </form>
+            <form method="post" action="{{ confirm_url }}" class="form-card compact-form" data-conditions data-dirty-check>
+              {% csrf_token %}
+              <input type="hidden" name="description" value="{{ intent.description }}">
+              <div class="condition-list">
+                {% for condition in conditions %}
+                <div class="condition-edit-row">
+                  <label for="value_{{ condition.id }}">{{ condition.label }}</label>
+                  <div class="condition-inputs">
+                    <input id="value_{{ condition.id }}" name="value_{{ condition.id }}" type="text" value="{{ condition.value }}" class="input">
+                    <select name="level_{{ condition.id }}" data-condition-level aria-label="{{ condition.label }}条件级别" class="select">
+                      <option value="hard" {% if condition.level == "hard" %}selected{% endif %}>硬条件</option>
+                      <option value="preference" {% if condition.level == "preference" %}selected{% endif %}>偏好</option>
+                      <option value="off" {% if condition.level == "off" %}selected{% endif %}>不参与</option>
+                    </select>
+                  </div>
+                </div>
+                {% endfor %}
+              </div>
+              <div class="field-row">
+                <div class="field" role="group"><label for="extra_label">补充条件（可选）</label><input id="extra_label" name="extra_label" type="text" placeholder="例如：每周到岗天数" class="input"></div>
+                <div class="field" role="group"><label for="extra_value">期望值</label><input id="extra_value" name="extra_value" type="text" placeholder="例如：≤ 3 天" class="input"></div>
+              </div>
+              <input type="hidden" name="extra_level" value="preference">
+              <p class="small" data-dirty-note hidden>条件有未保存修改。</p>
+              <p class="small muted" data-no-hard-note hidden>当前没有硬条件，岗位只会按偏好排序。</p>
+              <div class="form-actions">
+                <button type="submit" class="btn" data-variant="outline" data-size="sm">保存并确认条件</button>
+                <span class="small muted">{{ hard_count }} 条硬条件 · {{ pref_count }} 条偏好 · 偏好不抵消硬条件冲突</span>
+              </div>
+            </form>
+            <details class="disclosure nested">
+              <summary>岗位来源与刷新状态（{{ sources|length }}）</summary>
+              <div class="details-body">
+                {% for source in sources %}
+                <div class="source-row">
+                  <div>
+                    <strong>{{ source.name }}</strong>
+                    <span class="status {% if source.tone == 'success' %}status-ok{% elif source.tone == 'warning' %}status-warn{% elif source.tone == 'danger' %}status-danger{% endif %}">{{ source.state }}</span>
+                    <p class="small muted">{{ source.progress }} · {{ source.permission }}</p>
+                  </div>
+                  {% if source.action_label %}
+                  <form method="post" action="{{ source.action_url }}" class="inline-form">
+                    {% csrf_token %}<input type="hidden" name="action" value="{{ source.action }}">
+                    <button type="submit" class="btn" data-variant="outline" data-size="sm">{{ source.action_label }}</button>
+                  </form>
+                  {% endif %}
+                </div>
+                {% endfor %}
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+
+      <div class="job-list-body">
+        <div class="job-list-head">
+          <h2>岗位列表</h2>
+          <span class="badge" data-variant="outline">{{ total_jobs }} 个岗位 · 按条件分组</span>
+        </div>
+        <ul class="job-list">
+          {% for item in all_items %}
+          <li class="job-list-item">
+            <a class="item job-item{% if focus and item.job.id == focus.job.id %} is-active{% endif %}" data-variant="outline" data-size="sm" href="{{ item.focus_url }}"{% if focus and item.job.id == focus.job.id %} aria-current="true"{% endif %}>
+              <section>
+                <h2>{{ item.job.title }}</h2>
+                <p>{{ item.job.company }} · {{ item.job.salary }} · {{ item.job.mode }}</p>
+              </section>
+              <div class="job-item-side">
+                <span class="badge" data-variant="{% if item.group_tone == 'danger' %}primary{% elif item.group_tone == 'warning' %}outline{% else %}secondary{% endif %}">{% if item.group_label == '符合' %}✓{% elif item.group_label == '不符合' %}!{% else %}?{% endif %} {{ item.group_label }}</span>
+                {% if item.is_selected %}<span class="job-item-selected">当前目标</span>{% endif %}
+              </div>
+            </a>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </aside>
+
+    {% if focus %}
+    <section class="card job-detail-pane" data-size="sm" aria-labelledby="focus-job-title">
+      <header class="job-detail-head">
+        <div class="job-detail-title">
+          <p class="job-detail-kicker">{{ focus.job.source_type }} · {{ focus.job.status }}</p>
+          <h2 id="focus-job-title">{{ focus.job.title }}</h2>
+          <p class="job-detail-company">{{ focus.job.company }} · {{ focus.job.salary }} · {{ focus.job.mode }}{% if focus.job.schedule_days %} · 每周到岗 {{ focus.job.schedule_days }} 天{% else %} · 每周到岗天数未披露{% endif %}</p>
+        </div>
+        <div class="card-action">
+          <span class="badge" data-variant="{% if focus.group_tone == 'danger' %}primary{% elif focus.group_tone == 'warning' %}outline{% else %}secondary{% endif %}">{% if focus.group_label == '符合' %}✓{% elif focus.group_label == '不符合' %}!{% else %}?{% endif %} {{ focus.group_label }}</span>
+        </div>
+      </header>
+
+      {% if focus.group_label == "不符合" %}
+      <div class="alert" role="alert">
+        <svg class="lucide lucide-circle-alert" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></svg>
+        <h2>存在硬条件冲突</h2>
+        <p>偏好命中不能抵消冲突；仍可选定，但后续会持续显示冲突。</p>
+      </div>
+      {% elif focus.group_label == "信息不足" %}
+      <div class="alert" role="status">
+        <svg class="lucide lucide-info" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg>
+        <h2>有未知项</h2>
+        <p>未发现明确冲突，但原文信息不足；不会补造结论。</p>
+      </div>
+      {% endif %}
+
+      <div class="job-detail-actions">
+        {% if focus.is_selected %}
+          <a class="btn" href="{{ focus.match_url }}">去匹配分析 <span aria-hidden="true">→</span></a>
+        {% else %}
+          <form method="post" action="{{ focus.select_url }}" class="inline-form">
+            {% csrf_token %}<input type="hidden" name="next" value="match">
+            <button type="submit" class="btn">选定此岗位并去匹配 <span aria-hidden="true">→</span></button>
+          </form>
+        {% endif %}
+        <a class="btn" data-variant="outline" href="{{ focus.job_url }}">完整 JD 与解析条目</a>
+      </div>
+
+      <div class="job-detail-grid">
+        <section class="job-section" aria-labelledby="checks-title">
+          <h3 id="checks-title">条件核对</h3>
+          <ul class="checks">
+            {% for check in focus.checks %}
+            <li class="check-row">
+              <span class="badge check-state" data-variant="{% if check.state == '符合' or check.state == '偏好命中' %}secondary{% elif check.state == '不符合' %}primary{% else %}outline{% endif %}">{% if check.state == "符合" or check.state == "偏好命中" %}✓{% elif check.state == "不符合" %}✕{% elif check.state == "信息不足" %}?{% else %}◇{% endif %} {{ check.state }}</span>
+              <div class="check-body">
+                <strong>{{ check.label }}（{{ check.value }}）</strong>
+                <span class="check-evidence">{{ check.evidence }}</span>
+                {% if check.job_quote %}<span class="check-quote">{{ check.job_quote }}</span>{% endif %}
+              </div>
+            </li>
+            {% empty %}
+            <li class="small muted">还没有设置条件，可在“求职条件”里补充。</li>
+            {% endfor %}
+          </ul>
+        </section>
+        <section class="job-section" aria-labelledby="jd-title">
+          <h3 id="jd-title">JD 原文</h3>
+          {% with version=focus.job.jd_versions.0 %}
+          <div class="jd-text">{{ version.text }}</div>
+          <p class="small muted jd-meta">获取于 {{ focus.job.fetched_at }} · 核验：{{ focus.job.verified_at }}{% if focus.job.cached %} · 当前为缓存内容{% endif %}</p>
+          {% endwith %}
+          {% if focus.duplicates %}
+          <p class="small muted jd-meta">同一岗位另有来源：
+            {% for dup in focus.duplicates %}<a href="{{ dup.url }}">{{ dup.source_type }}（{{ dup.salary }}）</a>{% if not forloop.last %}、{% endif %}{% endfor %}
+          </p>
+          {% endif %}
+        </section>
+      </div>
+    </section>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% url 'demo_facts' as facts_url %}
+  {% include "partials/flow_footer.html" with prev_label="确认真实经历" prev_url=facts_url next_label="下一步：看匹配与证据" next_url=focus.match_url|default:"" %}
+</div>
+{% endblock %}

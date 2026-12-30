@@ -1,0 +1,30 @@
+{% load static %}<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="description" content="登录或创建 CareerLoop 账户，管理简历、事实档案和目标岗位。">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}账户{% endblock %} · CareerLoop</title>
+  <!-- Basecoat 1.5.2 (Vega), MIT © Ronan Berder — https://basecoatui.com/. Vendored with license and attribution in static/vendor/basecoat/. -->
+  <link rel="stylesheet" href="{% static 'vendor/basecoat/basecoat-vega.cdn.min.css' %}">
+  <link rel="stylesheet" href="{% static 'app.css' %}">
+</head>
+<body class="shell-public">
+<header class="public-topbar">
+  <a class="public-brand" href="{% url 'dashboard' %}"><span class="brand-mark" aria-hidden="true">CL</span>CareerLoop</a>
+  <nav class="public-nav" aria-label="辅助导航">
+    <a href="{% url 'demo_dashboard' %}">流程演示</a>
+    <a href="{% url 'login' %}">登录</a>
+    <a href="{% url 'register' %}">注册</a>
+  </nav>
+</header>
+<main id="main" class="public-main">
+  {% include "partials/messages.html" %}
+  {% block content %}{% endblock %}
+</main>
+<script src="{% static 'vendor/basecoat/all.min.js' %}" defer></script>
+<script src="{% static 'app.js' %}" defer></script>
+</body>
+</html>

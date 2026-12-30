@@ -8,6 +8,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods
 
 from workspace.discovery.jobs import permitted_job_history
+from workspace.formstyles import style_form_fields
 from workspace.models import JobVersion, ResumeVersion
 
 from .extraction import ParseError, active_config, candidates, extract, scope_for
@@ -63,7 +64,7 @@ def source(request, pk):
     consent = ParseConsent.objects.filter(source=resume).first()
     scope = scope_for(resume, config)
     return render(request, "facts/source.html", {
-        "kind": "facts", "resume": resume, "form": form, "config": config, "scope": scope,
+        "kind": "facts", "resume": resume, "form": style_form_fields(form), "config": config, "scope": scope,
         "consent": consent, "rows": candidates(resume) if config else {},
         "versions": current_versions(request.user).filter(fact__source=resume).defer("fact__source__text"),
     })
@@ -112,6 +113,7 @@ def detail(request, pk):
     history = fact.versions.prefetch_related(Prefetch("selections", queryset=references))
     return render(request, "facts/detail.html", {
         "kind": "facts", "fact": fact, "version": version, "history": history,
-        "edit": edit, "split": split, "select": select,
+        "edit": style_form_fields(edit), "split": style_form_fields(split),
+        "select": style_form_fields(select),
         "expected": request.POST.get("version", version.pk),
     })

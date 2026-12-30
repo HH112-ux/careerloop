@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}已删除 · {{ kind_label }}{% endblock %}
+{% block content %}
+<div class="narrow">
+  <section class="card panel">
+    <p class="kicker">演示数据 · 已清除</p>
+    <h1>已删除：{{ name }}</h1>
+    <p class="stage-note">该{{ kind_label }}在当前演示会话中的内容已清除，旧链接不再展示任何已删材料。</p>
+    {% if points %}
+    <ul class="impact-list">
+      {% for point in points %}<li>✓ {{ point }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+    <div class="approval-actions">
+      <form method="post" action="{% url 'demo_reset' %}" class="inline-form">
+        {% csrf_token %}
+        <button type="submit" class="btn">重新开始演示（恢复虚构样本）</button>
+      </form>
+      <a class="btn" data-variant="outline" href="{% url 'dashboard' %}">去真实工作区</a>
+      <a class="btn" data-variant="ghost" href="{% url 'demo_dashboard' %}">返回工作台</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}只读原稿 · {{ resume.title }}{% endblock %}
+{% block content %}
+{% include "partials/task_header.html" %}
+<div class="narrow">
+  <a class="back-link" href="{{ back_url }}">← 返回当前版本</a>
+  <section class="card panel">
+    <p class="kicker">第 1 版 · 只读原稿</p>
+    <h1>{{ resume.title }}</h1>
+    <p class="stage-note">导入来源：{{ original_name }}（{{ resume.source_type }}）。以下为系统首次接收到的原始正文，按行号展示；修正版不会改动这里。</p>
+    <div class="doc-body lined">
+      <ol class="resume-lines">
+        {% for line in lines %}
+          <li class="resume-line"><span class="line-num" aria-hidden="true">{{ line.number }}</span><span class="line-text">{{ line.text }}</span></li>
+        {% empty %}
+          <li class="resume-line"><span class="line-text">（空）</span></li>
+        {% endfor %}
+      </ol>
+    </div>
+    <div class="panel-foot">
+      <a class="btn" data-variant="outline" href="{{ back_url }}">返回当前版本</a>
+      <a class="btn" data-variant="ghost" href="{% url 'demo_resumes' %}">全部简历</a>
+    </div>
+  </section>
+</div>
+{% endblock %}
