@@ -6,12 +6,13 @@ from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.forms import UserCreationForm
 from django.db import transaction
 from django.db.models import F, Prefetch
-from django.http import FileResponse, Http404
+from django.http import HttpResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
+from retention.lifecycle import active, lock_owner, touch
 from .discovery.jobs import evaluate, freshness, visible_jobs
 from .discovery.refresh import current
 from .discovery.source import allowed, permission_for
@@ -71,7 +72,7 @@ def model_settings(request):
 def records(request, kind):
     version_model = ResumeVersion if kind == "resume" else JobVersion
     newest = version_model.objects.defer("text")[:1]
-    owned = Resume.objects.filter(user=request.user) if kind == "resume" else visible_jobs(request.user)
+    owned = active(request.user.pk, "resume") if kind == "resume" else visible_jobs(request.user)
     records = owned.prefetch_related(
         Prefetch("versions", queryset=newest, to_attr="latest_versions")
     )
@@ -87,7 +88,7 @@ def records(request, kind):
 def editor(request, kind, pk=None):
     is_resume = kind == "resume"
     model = Resume if is_resume else Job
-    owned = model.objects.filter(user=request.user)
+    owned = active(request.user.pk, "resume") if is_resume else model.objects.filter(user=request.user)
     if not is_resume:
         owned = owned.filter(source="")
     record = get_object_or_404(owned, pk=pk) if pk is not None else None
@@ -98,10 +99,13 @@ def editor(request, kind, pk=None):
     if form.is_valid():
         data = form.cleaned_data.copy()
         with transaction.atomic():
+            lock_owner(request.user.pk)
             if record:
                 record = get_object_or_404(owned.select_for_update(), pk=pk)
                 latest = record.versions.first()
                 if request.POST.get("version") != str(latest.number):
+                    if is_resume:
+                        return HttpResponse("原稿已变更，请刷新后重新核对。", status=409)
                     form.add_error(None, "已有新版本。请先复制未保存的内容，再刷新核对。")
             else:
                 record = model(user=request.user)
@@ -109,6 +113,8 @@ def editor(request, kind, pk=None):
                     record.title = data.pop("title")
                     record.original = data.pop("pdf")
             if not form.errors:
+                if is_resume and latest and data["text"] != latest.text:
+                    touch(request.user.pk, "resume", record)
                 record.save()
                 record.versions.create(number=latest.number + 1 if latest else 1, **data)
                 messages.success(request, "已保存新版本。" if latest else "已保存第 1 版。")
@@ -122,7 +128,8 @@ def editor(request, kind, pk=None):
 @never_cache
 def detail(request, kind, pk, number=None):
     model = Resume if kind == "resume" else Job
-    record = get_object_or_404(model, user=request.user, pk=pk)
+    rows = active(request.user.pk, "resume") if kind == "resume" else model.objects.all()
+    record = get_object_or_404(rows, user=request.user, pk=pk)
     status = None
     can_match = False
     if kind == "job" and record.source:
@@ -148,8 +155,14 @@ def detail(request, kind, pk, number=None):
 
 @never_cache
 def original(request, pk):
-    record = get_object_or_404(Resume.objects.exclude(original=""), user=request.user, pk=pk)
-    return FileResponse(record.original.open("rb"), as_attachment=True, filename="resume.pdf")
+    record = get_object_or_404(active(request.user.pk, "resume").exclude(original=""), pk=pk)
+    try:
+        with record.original.open("rb") as source:
+            return HttpResponse(source.read(), content_type="application/pdf", headers={
+                "Content-Disposition": 'attachment; filename="resume.pdf"',
+            })
+    except FileNotFoundError:
+        raise Http404 from None
 
 
 @require_http_methods(["GET", "POST"])

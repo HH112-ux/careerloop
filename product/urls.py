@@ -6,6 +6,7 @@ urlpatterns = [
     path("", views.home, name="dashboard"),
     path("account/", views.account_settings, name="account_settings"),
     path("account/password/", views.password_change, name="password_change"),
+    path("privacy/", views.privacy, name="privacy"),
     # Demo workspace (session-only fictional data, no login required)
     path("demo/", views.demo_dashboard, name="demo_dashboard"),
     path("demo/reset/", views.demo_reset, name="demo_reset"),

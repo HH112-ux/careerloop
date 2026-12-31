@@ -28,7 +28,7 @@ MODEL_ENCRYPTION_KEY = local_secret("MODEL_ENCRYPTION_KEY", lambda: Fernet.gener
 DEBUG = False
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
 INSTALLED_APPS = [
-    "facts",
+    "retention", "facts",
     "matching",
     "rewriting",
     "django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions",
@@ -41,9 +41,12 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.auth.middleware.LoginRequiredMiddleware",
+    "retention.middleware.guard",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+RETENTION_ARCHIVE_DIR = PRIVATE_DIR / "isolated-archive"
+CSRF_FAILURE_VIEW = "retention.views.csrf_failure"
 ROOT_URLCONF = "config.urls"
 TEMPLATES = [{
     "BACKEND": "django.template.backends.django.DjangoTemplates",

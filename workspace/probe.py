@@ -10,6 +10,8 @@ from cryptography.fernet import Fernet, InvalidToken
 from django.conf import settings
 from django.views.decorators.debug import sensitive_variables
 
+from .models import ModelConfig
+
 
 @sensitive_variables()
 def probe(config):
@@ -25,6 +27,11 @@ def probe(config):
             key = Fernet(settings.MODEL_ENCRYPTION_KEY).decrypt(config.encrypted_key.encode())
             headers["Authorization"] = "Bearer " + key.decode()
         with model_connection(url) as conn:
+            if not ModelConfig.objects.filter(
+                pk=config.pk, user_id=config.user_id, user__is_active=True,
+                base_url=config.base_url, model=config.model, encrypted_key=config.encrypted_key,
+            ).exists():
+                return False, "模型配置已失效，请重新核对。"
             conn.request("POST", url.path + "/chat/completions", payload, headers)
             response = conn.getresponse()
             if response.status in (401, 403):

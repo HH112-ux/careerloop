@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}数据与隐私{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="page-head-main">
+    <p class="eyebrow">真实账户 · 留存与删除</p>
+    <h1 id="privacy-page-title" tabindex="-1">数据与隐私</h1>
+    <p class="lead">查看每项资料的最后有效活动与到期时间，优先处理即将到期的内容；删除前先核对影响范围，再明确确认。</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn" data-variant="outline" data-size="sm" href="{% url 'account_settings' %}">账户设置</a>
+    <a class="btn" data-variant="ghost" data-size="sm" href="{% url 'dashboard' %}">返回工作台</a>
+  </div>
+</div>
+
+<div id="privacy-root"
+     data-privacy-root
+     data-api-base="/retention/"
+     data-username="{{ username }}"
+     data-login-url="{% url 'login' %}"
+     data-account-url="{% url 'account_settings' %}"
+     data-resumes-url="{% url 'resumes' %}"
+     data-facts-url="{% url 'facts:index' %}"
+     data-rewriting-url="{% url 'rewriting:index' %}"
+     data-new-resume-url="{% url 'new_resume' %}">
+  <noscript>
+    <div class="alert alert-warning" role="alert">
+      <span class="alert-icon" aria-hidden="true">!</span>
+      <div>
+        <strong>此页面需要启用 JavaScript</strong>
+        <p>资料续留、删除影响确认与注销都需要脚本调用服务器的安全接口。未启用脚本时不会展示任何模拟数据，也不会执行任何操作。</p>
+      </div>
+    </div>
+  </noscript>
+
+  <div class="privacy-view" data-privacy-view tabindex="-1" hidden></div>
+
+  <section class="card privacy-loading" data-loading role="status" aria-live="polite" aria-busy="true">
+    <p class="kicker">数据与隐私</p>
+    <h2 data-loading-title tabindex="-1">正在读取留存状态…</h2>
+    <p class="small muted">正在向服务器查询当前账户的资料、到期提醒与删除记录。未接通时不会显示示例数据或模拟结果，也不会执行操作。</p>
+  </section>
+
+  <div class="sr-only" aria-live="polite" aria-atomic="true" data-announcer></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script defer src="{% static 'privacy.js' %}"></script>
+{% endblock %}

@@ -4,7 +4,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 
-from django.contrib.auth import get_user_model
+from retention.lifecycle import check_draft, lock_owner
 from django.shortcuts import get_object_or_404
 from django.utils.crypto import salted_hmac
 
@@ -51,7 +51,7 @@ def locked_draft(user, pk):
     """Called inside atomic. Follow M5's user → draft order, then lock writers'
     parent rows too (a newly inserted revision has no row to lock yet).
     """
-    get_user_model().objects.select_for_update().get(pk=user.pk)
+    lock_owner(user.pk)
     # save_rewrite_output locks generation and consent before touching the
     # draft. Match that order so a finishing model call cannot deadlock review.
     list(RewriteGeneration.objects.select_for_update().filter(
@@ -61,6 +61,7 @@ def locked_draft(user, pk):
         user=user, generations__draft_id=pk,
     ).values_list("pk", flat=True))
     draft = get_object_or_404(RewriteDraft.objects.select_for_update(), user=user, pk=pk)
+    check_draft(user, draft)
     for rows in (
         Job.objects.filter(user=user, pk=draft.job_id),
         Resume.objects.filter(user=user, versions__pk=draft.resume_version_id),

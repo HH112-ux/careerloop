@@ -11,6 +11,7 @@ from django.db import transaction
 from django.utils.crypto import salted_hmac
 from django.views.decorators.debug import sensitive_variables
 
+from retention.lifecycle import lock_owner, readable_resumes
 from workspace.models import ModelConfig, ResumeVersion
 from workspace.probe import model_connection
 
@@ -48,8 +49,18 @@ def candidates(source):
     return result
 
 
+def _check_source(source):
+    owner = source.record.user_id
+    if not ResumeVersion.objects.filter(
+        pk=source.pk, record__in=readable_resumes(owner), text=source.text
+    ).exists():
+        raise ParseError("来源已失效，请重新核对。")
+
+
 @transaction.atomic
 def save_lines(source, rows):
+    lock_owner(source.record.user_id)
+    _check_source(source)
     ResumeVersion.objects.select_for_update().get(pk=source.pk)
     existing = set(Fact.objects.filter(source=source, origin__in=["local", "model"])
                    .values_list("line", flat=True))
@@ -75,6 +86,7 @@ def active_config(user):
 
 
 def check_consent(user, source, consent):
+    _check_source(source)
     config = active_config(user)
     if (not config or scope_for(source, config) != consent.scope
             or not ParseConsent.objects.filter(pk=consent.pk, source=source, source__record__user=user,
@@ -125,6 +137,9 @@ def classify(user, source, consent, lines):
 
 
 def extract(user, source, action, post):
+    if source.record.user_id != user.pk:
+        raise ParseError("来源不可用。")
+    _check_source(source)
     rows = candidates(source)
     if not rows:
         raise ParseError("没有可提取的正文，请修正初稿或手动补充。")
@@ -137,6 +152,8 @@ def extract(user, source, action, post):
         if not scope or post.get("scope") != scope or not selected or not post.get("agree"):
             raise ParseError("请核对当前接收方，勾选要发送的行并明确授权。")
         with transaction.atomic():
+            lock_owner(user.pk)
+            _check_source(source)
             ResumeVersion.objects.select_for_update().get(pk=source.pk)
             ParseConsent.objects.filter(source=source).delete()
             consent = ParseConsent.objects.create(source=source, scope=scope, lines=selected)
@@ -150,5 +167,6 @@ def extract(user, source, action, post):
         raise ParseError("单次模型分类最多 200 行、24000 字，请缩小范围或使用本地提取。")
     output = classify(user, source, consent, lines)
     with transaction.atomic():
+        lock_owner(user.pk)
         check_consent(user, source, consent)
         return save_lines(source, output)

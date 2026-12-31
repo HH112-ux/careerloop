@@ -1945,7 +1945,7 @@ class DemoAdapter:
                 ],
                 "points": [
                     "删除后在线副本与草稿立即清除；岗位与 JD 仍可用于重新建立版本。",
-                    "当前演示只清除会话状态；真实备份隔离与 30 天内清除由 M7 实现。",
+                    "当前演示只清除会话状态；真实账户的删除、文件清除与 30 天备份期限请在「数据与隐私」核对回执。",
                 ],
                 "cancel_url": _job_href(target_id, "demo_workspace"),
                 "confirm_url": reverse(
@@ -1978,7 +1978,7 @@ class DemoAdapter:
                 ],
                 "points": [
                     "确认后立即清除本次浏览器会话中的全部虚构数据，旧链接不再提供内容。",
-                    "真实账户与 M1 数据不在演示中，不会受影响；真实 M7 账户删除与备份清除尚未接入。",
+                    "真实账户与 M1 数据不在演示中，不会受影响；真实账户请在登录后的「数据与隐私」处理注销。",
                 ],
                 "cancel_url": reverse("demo_account"),
                 "confirm_url": reverse(

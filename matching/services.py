@@ -3,12 +3,12 @@ import re
 from dataclasses import dataclass
 from datetime import timedelta
 
-from django.contrib.auth import get_user_model
 from django.db import DatabaseError, transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
+from retention.lifecycle import lock_owner, touch
 from facts.models import Category, Fact, FactVersion, Selection as FactSelection
 from facts.services import (
     StaleVersion,
@@ -112,8 +112,7 @@ def _finish_without_result(run, status, code, message):
         error_message=str(message)[:240],
         finished_at=timezone.now(),
     )
-    run.refresh_from_db()
-    return run
+    return get_object_or_404(MatchRun, pk=run.pk)
 
 
 def _existing_request(user, token, selection, scope):
@@ -142,6 +141,7 @@ def start_run(
     expected_scope=None,
     request_token="",
     provider_factory=None,
+    explicit_reuse=False,
 ):
     """Create and execute a new run. Provider failures are recorded without overwriting other runs."""
     if not isinstance(selection, Selection):
@@ -170,7 +170,12 @@ def start_run(
     existing = None
 
     with transaction.atomic():
-        get_user_model().objects.select_for_update().get(pk=user.pk)
+        lock_owner(user.pk)
+        try:
+            if inputs != read_inputs(user, selection, expected=inputs.binding):
+                raise AuthorizationChanged
+        except InputUnavailable:
+            raise AuthorizationChanged from None
         existing = _existing_request(user, request_token, selection, scope)
         if not existing:
             if consent:
@@ -179,6 +184,11 @@ def start_run(
                 consent_record = active_consent(user, scope)
                 if not consent_record:
                     raise ConsentRequired
+            if explicit_reuse:
+                resume = ResumeVersion.objects.get(pk=selection.resume_version_id).record
+                touch(user.pk, "resume", resume)
+                for fact in Fact.objects.filter(versions__pk__in=selection.fact_version_ids):
+                    touch(user.pk, "fact", fact)
             provider = factory(config)
             provider_name = getattr(provider, "name", "openai-compatible")
             run = MatchRun.objects.create(
@@ -273,8 +283,7 @@ def start_run(
             "save_failed",
             "结果保存失败，未覆盖已有结果。请重试。",
         )
-    run.refresh_from_db()
-    return run
+    return get_object_or_404(MatchRun, pk=run.pk)
 
 
 def _invalidate(run, status, code, message):
@@ -518,6 +527,8 @@ def answer_question(user, run_id, question_id, category, answer):
         record__user=user,
     )
     with transaction.atomic():
+        lock_owner(user.pk)
+        _valid_state_or_error(user, run_id)
         question = get_object_or_404(
             FollowUpQuestion.objects.select_for_update(),
             pk=question_id,

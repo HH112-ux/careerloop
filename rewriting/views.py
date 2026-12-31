@@ -158,7 +158,7 @@ def index(request):
             if len(valid_runs) >= 20:
                 break
     drafts = []
-    for draft in RewriteDraft.objects.filter(user=user).select_related(
+    for draft in RewriteDraft.objects.filter(user=user, source_run__isnull=False).select_related(
         "source_run__job_version", "source_run__resume_revision"
     ).order_by("-updated_at", "-pk")[:30]:
         drafts.append({"draft": draft, "counts": _counts(draft)})
@@ -200,7 +200,7 @@ def job_workbench(request, pk):
             valid_runs.append(run)
     drafts = []
     for draft in RewriteDraft.objects.filter(
-        user=user, job_id=job.pk, jd_version_id=version.pk
+        user=user, job_id=job.pk, jd_version_id=version.pk, source_run__isnull=False
     ).order_by("-updated_at", "-pk"):
         drafts.append({"draft": draft, "counts": _counts(draft)})
     return render(request, "rewriting/job.html", {
