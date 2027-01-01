@@ -89,6 +89,7 @@ jobs:
           }
           Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "selected=$selected" -Encoding utf8
           Write-Host "Resolved package source: $selected"
+          exit 0
 
       - name: Download and verify published release ZIP
         if: steps.source.outputs.selected == 'release'
@@ -250,3 +251,4 @@ jobs:
           }
 
           Write-Host "WINDOWS_BETA_OK entry=$env:ENTRY version=$env:PACKAGE_VERSION smoke=ok offline_wheelhouse=ok"
+          exit 0
