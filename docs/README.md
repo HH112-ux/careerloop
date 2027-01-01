@@ -2,8 +2,11 @@
 
 [PRD](PRD-MVP.md) 定义范围与验收门槛。[开发路线图](06-development-roadmap.md) 说明当前进度、建议顺序及阶段之间的依赖。
 
+首次使用请先读[完整使用教程](USAGE.md)：内测包与源码启动、模型配置、六步流程、审批失效、自动找岗、隐私与常见问题。项目当前阶段与内测边界见 [README](../README.md#当前状态)。
+
 |文件|标题|状态|日期|核心结论|
 |---|---|---|---|---|
+|[USAGE.md](USAGE.md)|CareerLoop 使用教程|M8 内测公开文档|2027-01-01|从内测包或源码启动、BYO 模型配置、最小导出路线、逐页操作流程、校验提示、自动找岗、隐私与常见问题。|
 |[PRD-MVP.md](PRD-MVP.md)|CareerLoop MVP 产品需求|范围确认基线及更新|2026-12-28（原版）|定义 14 项 P0，补充 J1 来源规划与真实来源验收 AC20。|
 |[01-feasibility-job-source-and-ai.md](01-feasibility-job-source-and-ai.md)|岗位来源与按事实改写的可行性|历史调研稿|2026-12-29|保留早期招聘平台接口核查、合成手贴与事实约束实验。|
 |[02-feasibility-pdf.md](02-feasibility-pdf.md)|PDF 可行性|历史调研稿|2026-12-29|PDF 导入、文本提取和中文导出需按边界核对。|
