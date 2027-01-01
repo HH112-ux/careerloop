@@ -1,6 +1,10 @@
 name: Beta Windows package verification
 
 on:
+  push:
+    branches:
+      - HH112-ux/careerloop-beta
+      - HH112-ux/beta2-windows-verify
   workflow_dispatch:
     inputs:
       release_tag:
@@ -9,11 +13,12 @@ on:
         default: "m8-internal-beta.2"
         type: string
       asset_source:
-        description: "Download the published release ZIP or build a test ZIP from this ref"
+        description: "Auto-detect published release ZIP, or force release/source"
         required: true
-        default: "release"
+        default: "auto"
         type: choice
         options:
+          - auto
           - release
           - source
 
@@ -31,9 +36,9 @@ jobs:
           - cmd
           - powershell
     env:
-      RELEASE_TAG: ${{ inputs.release_tag }}
-      PACKAGE_VERSION: careerloop-${{ inputs.release_tag }}
-      ASSET_SOURCE: ${{ inputs.asset_source }}
+      RELEASE_TAG: ${{ inputs.release_tag || 'm8-internal-beta.2' }}
+      PACKAGE_VERSION: careerloop-${{ inputs.release_tag || 'm8-internal-beta.2' }}
+      ASSET_SOURCE: ${{ inputs.asset_source || 'auto' }}
       ENTRY: ${{ matrix.entry }}
       GH_TOKEN: ${{ github.token }}
       BETA_PORT: "18931"
@@ -58,8 +63,35 @@ jobs:
             Write-Host "py launcher is not on PATH; start-beta.cmd will use the python 3.12 fallback."
           }
 
+      - name: Resolve package source
+        id: source
+        shell: pwsh
+        run: |
+          $selected = $env:ASSET_SOURCE
+          if ($selected -eq "auto") {
+            $assets = & gh release view "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" --json assets --jq ".assets[].name" 2>$null
+            $lookupExit = $LASTEXITCODE
+            $hasZip = $false
+            if ($lookupExit -eq 0) {
+              $assetNames = @($assets)
+              if ($assetNames -contains "$env:PACKAGE_VERSION.zip") {
+                $hasZip = $true
+              }
+            }
+            if ($hasZip) {
+              $selected = "release"
+            } else {
+              $selected = "source"
+            }
+          }
+          if ($selected -ne "release" -and $selected -ne "source") {
+            throw "Unsupported asset source: $selected"
+          }
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "selected=$selected" -Encoding utf8
+          Write-Host "Resolved package source: $selected"
+
       - name: Download and verify published release ZIP
-        if: inputs.asset_source == 'release'
+        if: steps.source.outputs.selected == 'release'
         shell: pwsh
         run: |
           $assetDir = Join-Path $env:RUNNER_TEMP "release-assets"
@@ -81,7 +113,7 @@ jobs:
           Expand-Archive -LiteralPath $zipPath -DestinationPath $packageParent -Force
 
       - name: Build source test ZIP with Windows wheelhouse
-        if: inputs.asset_source == 'source'
+        if: steps.source.outputs.selected == 'source'
         shell: pwsh
         run: |
           $outDir = Join-Path $env:RUNNER_TEMP "source-dist"
