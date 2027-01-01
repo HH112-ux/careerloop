@@ -26,7 +26,21 @@ def local_secret(name, generate):
 SECRET_KEY = local_secret("DJANGO_SECRET_KEY", lambda: secrets.token_urlsafe(64))
 MODEL_ENCRYPTION_KEY = local_secret("MODEL_ENCRYPTION_KEY", lambda: Fernet.generate_key().decode())
 DEBUG = False
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,[::1]").split(",")
+    if host.strip()
+]
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+if os.getenv("DJANGO_SECURE_PROXY_SSL", "").lower() in ("1", "true", "yes"):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+if os.getenv("DJANGO_SECURE_COOKIES", "").lower() in ("1", "true", "yes"):
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 INSTALLED_APPS = [
     "retention", "facts",
     "matching",

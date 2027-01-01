@@ -4,6 +4,8 @@ import pdfplumber
 from django.core.exceptions import ValidationError
 from pypdf import PdfReader
 
+from .pdf_probe import probe_pages
+
 MAX_BYTES = 5_242_880
 MAX_PAGES = 5
 
@@ -12,7 +14,13 @@ def extract_pdf(upload):
     if not upload.name.lower().endswith(".pdf") or upload.content_type != "application/pdf":
         raise ValidationError("文件未接收。请选择扩展名和文件类型均为 PDF 的文件。")
     if upload.size > MAX_BYTES:
-        raise ValidationError("文件未接收。超过 5 MiB（5,242,880 字节），请压缩至限值内且不超过 5 页，或粘贴文本。")
+        pages = probe_pages(upload)
+        message = "文件未接收。文件大小超过 5 MiB（5,242,880 字节）"
+        if pages is None:
+            raise ValidationError(message + "，无法核实页数。请压缩后重试或粘贴文本。")
+        if pages > MAX_PAGES:
+            raise ValidationError(message + "，页数超过 5 页。请压缩并删减页数，或粘贴文本。")
+        raise ValidationError(message + "。请压缩后重试或粘贴文本。")
     try:
         if upload.read(5) != b"%PDF-":
             raise ValidationError("文件未接收。内容不是有效 PDF，请重试或粘贴文本。")

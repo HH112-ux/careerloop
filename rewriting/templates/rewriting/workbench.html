@@ -62,9 +62,9 @@
         <strong>{% for fact in draft.fact_version_ids %}#{{ fact }} {% empty %}未选用{% endfor %}</strong>
       </div>
       <div>
-        <span class="summary-label">处理进度</span>
-        <strong>{% if current %}正在处理第 {{ current.position }} 项{% else %}全部已处理{% endif %} · 还有 {{ counts.unprocessed }} 项未处理</strong>
-        <small>已接受 {{ counts.accepted }} · 已拒绝 {{ counts.rejected }} · 待复核 {{ counts.needs_review }}</small>
+        <span class="summary-label">提案处理进度（不含核对提示）</span>
+        <strong>{% if current %}正在处理第 {{ current.position }} 项提案{% else %}当前无处理中的提案{% endif %} · 未处理提案 {{ counts.unprocessed }} 项</strong>
+        <small>已接受 {{ counts.accepted }} · 已拒绝 {{ counts.rejected }} · 待复核 {{ counts.needs_review }}；只统计待审核修改，历次核对提示另见下方专区。</small>
       </div>
       <div>
         <span class="summary-label">当前已保存</span>
@@ -74,6 +74,9 @@
       <div>
         <span class="summary-label">下一步</span>
         <strong>{{ next_step }}</strong>
+        {% if latest_generation and latest_generation.status == "succeeded" and latest_generation.outcome == "needs_check" and not counts.total %}
+          <small>当前只有历次核对提示、没有可接受提案；请按下方提示区指引核对，有追问时可到匹配报告处理，再决定是否主动重新生成。直接进入终审仍会因缺少有效“确实无需修改”说明被阻断。</small>
+        {% endif %}
         {% if not content_locked %}<a data-review href="{% url 'rewriting:final' draft.pk %}">核对正文与终审 →</a>{% endif %}
       </div>
     </div>
@@ -178,20 +181,28 @@
           <div class="notice">本次生成结论已随授权撤回而隐藏；重新授权后可重新核对。</div>
         {% else %}
           <div class="notice">分析成功且确实无需修改：{{ latest_generation.no_changes_reason }}</div>
+          <p><small>这是本轮有效结论；历次核对提示（如有）均属此前记录，不构成本轮阻断，也不计入待审核修改。</small></p>
         {% endif %}
       {% elif latest_generation.status == "failed" or latest_generation.status == "needs_rerun" %}
         <div role="alert" class="notice error">{{ latest_generation.error_message }} 上次有效草稿与已保存结果未被覆盖。</div>
+        <p><small>本轮生成失败或需重跑，不能据此终审；已保存的历次提示与既有提案（如有）仍按原记录保留，不会被本轮失败覆盖，也不代表本轮新增。</small></p>
       {% elif latest_generation.outcome == "needs_check" %}
         {% if content_locked %}
           <p>本次生成结果已随授权撤回而隐藏。</p>
         {% else %}
-          <p>分析成功，但有断言缺少所选事实支持，仅列为“需要核对／补充”，不生成可接受提案，也不计入必须处理的修改。</p>
+          <p>分析成功，但有断言缺少所选事实支持，仅列为“需要核对／补充”，不生成可接受提案，也不计入待审核修改。</p>
+          {% if latest_generation.hint_count %}
+            <p><small>本次新增 {{ latest_generation.hint_count }} 条核对提示（只统计本轮新增；同一授权内已记录的内容不重复列出，仍见下方历次汇总）。</small></p>
+          {% else %}
+            <p><small>本次新增 0 条核对提示：本轮返回的提示均与当前授权下已记录内容重复，已并入下方历次汇总；新增 0 条不代表没有需要核对的内容。</small></p>
+          {% endif %}
         {% endif %}
       {% elif latest_generation.outcome == "proposals" %}
         {% if content_locked %}
           <p>本次提案内容已随授权撤回而隐藏。</p>
         {% else %}
           <p>分析成功，已生成待审提案；正文仅在逐项接受或编辑后接受时才改变。</p>
+          <p><small>待审核修改见下方“逐项提案”；历次核对提示与此分开显示，不构成本轮阻断，也不计入未处理提案。</small></p>
         {% endif %}
       {% endif %}
     </section>
@@ -219,10 +230,10 @@
     <section class="card panel" id="proposals">
       <div class="between">
         <div>
-          <h2>逐项提案</h2>
-          <p>原始提案、依据与决定记录均保留；接受/编辑后接受才改草稿，拒绝不改正文，撤销只撤回对应操作。</p>
+          <h2>待审核修改（逐项提案）</h2>
+          <p>原始提案、依据与决定记录均保留；这里才是可接受、拒绝或编辑后接受的待审核修改，接受/编辑后接受才改草稿，拒绝不改正文，撤销只撤回对应操作。核对提示不能接受、拒绝或确认，单独列示，不计入未处理提案。</p>
         </div>
-        <span class="badge">{{ counts.unprocessed }} 项未处理 / 共 {{ counts.total }} 项</span>
+        <span class="badge">{{ counts.unprocessed }} 项未处理提案 / 共 {{ counts.total }} 项</span>
       </div>
       {% for row in rows %}
         {% include "rewriting/_proposal.html" with row=row draft=draft current=current csrf_token=csrf_token only %}
@@ -232,7 +243,7 @@
         {% elif latest_generation.status == "succeeded" and latest_generation.outcome == "no_changes" %}
           <div class="notice">本次分析成功且确实无需修改：{{ latest_generation.no_changes_reason }}</div>
         {% elif latest_generation.status == "succeeded" and latest_generation.outcome == "needs_check" %}
-          <p>本次分析没有可接受提案，只有需要核对／补充的提示；不能据此判定“确实无需修改”。</p>
+          <p>本次分析没有可接受提案，只返回需要核对／补充的提示（单独列示于下方“历次核对提示”）；不能据此判定“确实无需修改”。</p>
         {% elif latest_generation.status == "failed" or latest_generation.status == "needs_rerun" %}
           <p>本次生成未产生可保存提案；上次有效内容保持不变。可重新核对授权后重试。</p>
         {% endif %}
@@ -243,18 +254,64 @@
       <section class="card panel" id="hints">
         <div class="between">
           <div>
-            <h2>需要核对／补充</h2>
-            <p>这些断言缺少所选已确认事实支持，不生成可接受提案，也不计入必须处理的修改。</p>
+            <h2>历次核对提示（已去重）</h2>
+            <p>这里汇总当前有效授权下历次生成记录的核对提示；同一授权内相同提示只保留首次一条，不重复列出。提示不是待审修改，不能接受、拒绝或确认，也不计入未处理提案。</p>
           </div>
-          <span class="badge">{{ hints|length }} 条</span>
+          <span class="badge">共 {{ hints|length }} 条</span>
         </div>
+
+        {% if latest_generation and latest_generation.status == "succeeded" and latest_generation.outcome == "needs_check" %}
+          <p><small>最近一次生成 #{{ latest_generation.pk }} 本次新增 {{ latest_generation.hint_count }} 条（仅统计新增；{% if latest_generation.hint_count == 0 %}新增 0 条只表示本轮提示均与当前授权下已记录内容重复，不代表没有需要核对的内容{% else %}同一授权下已记录的旧提示不会重复列出（如有），仍保留在下方历次汇总{% endif %}）。各条按首次记录轮次与时间标注，不推测本轮重复了哪几条。</small></p>
+        {% elif latest_generation and latest_generation.status == "succeeded" and latest_generation.outcome == "no_changes" %}
+          <div class="notice">本轮已有有效“确实无需修改”结论；以下均为此前记录的历次提示，不构成本轮阻断，也不是本轮新增。</div>
+        {% elif latest_generation and latest_generation.status == "succeeded" and latest_generation.outcome == "proposals" %}
+          <p><small>本轮已有待审提案（见上方“逐项提案”）；以下历次提示与待审提案分开显示，不参与提案计数，也不按本轮阻断处理。</small></p>
+        {% elif latest_generation and latest_generation.status == "failed" or latest_generation and latest_generation.status == "needs_rerun" %}
+          <p><small>最近一次生成失败或需重跑；下方为之前已保存的历次提示，不代表本轮新增，也不会被本次失败覆盖。</small></p>
+        {% endif %}
+
         {% for hint in hints %}
           <article class="rewrite-hint">
-            <p>{{ hint.message }}</p>
+            <div class="between">
+              <p>{{ hint.message }}</p>
+              <div>
+                {% if hint.generation_id %}
+                  {% if latest_generation and latest_generation.status == "succeeded" and hint.generation_id == latest_generation.pk %}
+                    <span class="badge current-badge">本次新增</span>
+                  {% else %}
+                    <span class="badge">此前记录</span>
+                  {% endif %}
+                {% else %}
+                  <span class="badge">来源轮次不可用</span>
+                {% endif %}
+              </div>
+            </div>
             {% if hint.jd_quote %}<div class="quote">{{ hint.jd_quote }}</div>{% endif %}
             {% if hint.missing %}<small>未获支持：{{ hint.missing|join:"；" }}</small>{% endif %}
+            <p><small>
+              {% if hint.generation_id %}
+                首次出现：生成 #{{ hint.generation_id }} · {{ hint.created_at|date:"Y-m-d H:i:s" }}
+              {% else %}
+                记录时间：{{ hint.created_at|date:"Y-m-d H:i:s" }}；首次出现的生成轮次已不可用，不推断来源。
+              {% endif %}
+            </small></p>
           </article>
         {% endfor %}
+
+        {% if latest_generation and latest_generation.status == "succeeded" and latest_generation.outcome == "needs_check" and not counts.total %}
+          <div class="notice">
+            <p><strong>只有核对提示时怎样继续：</strong>提示不能接受、拒绝或确认，也不会自动生成待审提案。跳过追问不代表否认或补充了事实，不会产生“确实无需修改”的理由，不能直接终审，也不会自动触发模型重新生成。</p>
+            <p>
+              {% if matching_report_url and run.questions.exists %}
+                如需补充真实材料，请到 <a href="{{ matching_report_url }}#questions">本岗位有效匹配报告的“贡献追问”</a> 逐题核对或保存回答。回答先成为待确认事实草稿；确认并选用新事实后绑定与范围会变化，须按新范围重新核对、授权并主动生成。
+              {% elif matching_report_url %}
+                当前有效匹配报告没有可处理的追问项；若需核对，可到 <a href="{{ matching_report_url }}#questions">本岗位有效匹配报告的“贡献追问”</a> 查看。没有新增已确认事实时不必重跑匹配；是否再次生成由你在上方核对范围后主动点击。
+              {% else %}
+                当前没有可用的有效匹配报告链接，无法直接跳转到追问：请先回到 <a href="{{ matching_entry_url }}">岗位匹配核对并重跑</a>（或经岗位工作台进入），取得有效匹配报告后，打开报告的“贡献追问”区域处理追问。没有新增已确认事实时不必因跳过而重跑匹配；是否再次生成由你主动点击。
+              {% endif %}
+            </p>
+          </div>
+        {% endif %}
       </section>
     {% endif %}
   {% endif %}

@@ -2,6 +2,8 @@ import html as html_lib
 import json
 import re
 import secrets
+from email.message import Message
+from io import BytesIO
 from dataclasses import replace
 from datetime import date, timedelta
 from types import SimpleNamespace
@@ -17,7 +19,7 @@ from django.utils import timezone
 from facts.models import Fact, FactVersion, Selection as FactSelection
 from facts.services import append_version, change_fact
 from matching.models import MatchConsent, MatchRun
-from matching.providers import ProviderError
+from matching.providers import ProviderError, get_provider
 from matching.services import revoke_consents as revoke_match_consents
 from matching.services import start_run as start_match_run
 from matching.samples import J1, JD as SAMPLE_JD, RESUME as SAMPLE_RESUME, example as sample_inputs
@@ -26,8 +28,12 @@ from workspace.models import Job, ModelConfig, Resume
 
 from .analysis import (
     InvalidRewrite,
+    KINDS,
+    PROPOSAL_KEYS,
+    local_rewrite_format,
     build_rewrite_messages,
     build_rewrite_payload,
+    claim_issues,
     validate_rewrite_output,
 )
 from .approvals import (
@@ -109,6 +115,100 @@ class FakeProvider:
         return [json.loads(call[1]["content"]) for call in self.calls]
 
 
+class LocalRewriteStreamTests(SimpleTestCase):
+    def setUp(self):
+        self.config = ModelConfig(base_url="http://127.0.0.1:11434/v1", model="qwen3.5:9b-mlx")
+        self.messages = [{"role": "system", "content": "原指令"}, {"role": "user", "content": "{}"}]
+
+    def receive(self, frames, end=True):
+        body = bytearray()
+        for delta, finish in frames:
+            event = {"object": "chat.completion.chunk", "choices": [
+                {"index": 0, "delta": delta, "finish_reason": finish},
+            ]}
+            body.extend(b"data: " + json.dumps(event).encode() + b"\n\n")
+        if end:
+            body.extend(b"data: [DONE]\n\n")
+        response = BytesIO(body)
+        response.headers = Message()
+        response.headers["Content-Type"] = "text/event-stream"
+        response.status, response.length = 200, None
+        with patch("matching.providers.model_connection") as link:
+            conn = link.return_value.__enter__.return_value
+            conn.getresponse.return_value = response
+            try:
+                return get_provider(self.config, for_rewriting=True).complete(
+                    self.messages, before_request=lambda: None,
+                )
+            finally:
+                conn.request.assert_called_once()
+                conn.getresponse.assert_called_once()
+                conn.sock.settimeout.assert_called_once_with(20)
+                payload = json.loads(conn.request.call_args.args[2])
+                self.assertIs(payload["stream"], True)
+                self.assertEqual(payload["messages"], self.messages)
+                preview = json.loads(self.messages[1]["content"])
+                if "matching_focus" in preview:
+                    self.assertEqual(payload["response_format"], local_rewrite_format(preview))
+                else:
+                    self.assertNotIn("response_format", payload)
+                self.assertNotIn("temperature", payload)
+
+    def test_rewrite_content_is_returned_only_after_complete_stream(self):
+        frames = [({"role": "assistant"}, None), ({"content": "{ "}, None),
+                  ({"content": "}"}, None), ({}, "stop")]
+        self.assertEqual(self.receive(frames), "{ }")
+        for events, end in [(frames[:-1], True), (frames, False), (frames[:-1] + [({}, "length")], True)]:
+            with self.subTest(events=events, end=end), self.assertRaises(ProviderError) as caught:
+                self.receive(events, end)
+            self.assertEqual(caught.exception.code, "invalid_response")
+
+    def test_non_content_cannot_extend_rewrite_deadline(self):
+        frames = [({"role": "assistant"}, None), ({"content": "  "}, None),
+                  ({"reasoning_content": "hidden"}, None), ({"content": "{}"}, "stop")]
+        with patch("matching.providers._stream_window") as window:
+            self.assertEqual(self.receive(frames), "  {}")
+            window.return_value.__enter__.return_value.assert_called_once_with()
+
+    def test_rewrite_operations_use_preview_sources_and_all_keys(self):
+        preview = {
+            "blocks": [{"block_id": "m9", "text": "核对数据。"}, {"block_id": "b7", "text": "摘要。"}],
+            "facts": [{"fact_version_id": 71, "text": "核对数据。"},
+                      {"fact_version_id": 15, "text": "无法出差。"}],
+            "job": {"text": "要求出差。负责核对。"},
+            "matching_focus": [
+                {"jd_quote": "要求出差", "conclusion": "gap", "fact_version_ids": [15]},
+                {"jd_quote": "负责核对", "conclusion": "evidenced", "fact_version_ids": [71]},
+            ],
+        }
+        self.messages[1]["content"] = json.dumps(preview)
+        outcomes = local_rewrite_format(preview)["json_schema"]["schema"]["anyOf"]
+        self.assertEqual(len(outcomes), 3)
+        choices = outcomes[-1]["properties"]["proposals"]["items"]["anyOf"]
+        self.assertEqual({v["properties"]["kind"]["enum"][0] for v in choices}, set(KINDS))
+        for variant in choices:
+            self.assertEqual(set(variant["required"]), PROPOSAL_KEYS)
+            self.assertFalse(variant["additionalProperties"])
+        deletes = [v["properties"] for v in choices if v["properties"]["kind"]["enum"] == ["delete"]
+                   and v["properties"]["target_block_id"]["enum"] == ["m9"]]
+        self.assertEqual(len(deletes), 1)
+        self.assertEqual(deletes[0]["jd_quote"]["enum"], ["负责核对"])
+        self.assertEqual(deletes[0]["original_text"]["enum"], ["核对数据。"])
+        self.assertEqual(deletes[0]["fact_version_ids"]["items"]["enum"], [71])
+        valid = dict(kind="delete", target_block_id="m9", original_text="核对数据。", reason="精简文字。",
+                     jd_quote="负责核对", fact_version_ids=[], suggested_text=None, anchor_block_id=None,
+                     placement=None, order_after=None)
+        for versions in ([], [71]):
+            raw = json.dumps(dict(proposals=[valid | dict(fact_version_ids=versions)], hints=[], no_changes_reason=None))
+            self.assertEqual(self.receive([({"content": raw}, None), ({}, "stop")]), raw)
+        for quote, versions in [("要求出差", [15]), ("要求出差", []), ("负责核对", [15])]:
+            wrong = valid | dict(jd_quote=quote, fact_version_ids=versions)
+            raw = json.dumps(dict(proposals=[valid, wrong], hints=[], no_changes_reason=None))
+            with self.assertRaises(ProviderError) as caught:
+                self.receive([({"content": raw}, None), ({}, "stop")])
+            self.assertEqual(caught.exception.code, "invalid_response")
+
+
 class PayloadValidationTests(SimpleTestCase):
     def setUp(self):
         self.inputs = sample_inputs(J1)
@@ -124,6 +224,207 @@ class PayloadValidationTests(SimpleTestCase):
             build_rewrite_payload(self.inputs, self.draft),
             self.draft,
         )
+
+    def test_usage_negation_is_not_a_skill_diagnosis(self):
+        inputs = replace(self.inputs, job=dict(self.inputs.job, text="Rust 加分"),
+                         facts=(self.inputs.facts[0] | {"text": "从未使用过 Rust"},))
+        payload = build_rewrite_payload(inputs, self.draft)
+
+        def check(reason, local):
+            data = dict(proposals=[], no_changes_reason=None, hints=[dict(jd_quote="Rust", reason=reason)])
+            return validate_rewrite_output(json.dumps(data), inputs, payload, self.draft, local_qwen=local)
+
+        for local in (False, True):
+            for reason in ("缺乏技能", "Rust 能力不足", "不会使用 Rust", "欠缺相关技能", "缺少技能"):
+                with self.subTest(reason=reason, local=local), self.assertRaises(InvalidRewrite) as error:
+                    check(reason, local)
+                self.assertEqual(error.exception.code, "ungrounded_claim")
+            for reason in ("无使用经历，能力未知", "缺乏 Rust 技能的证据", "是否具备该能力？",
+                           "没有使用经历不代表缺乏 Rust 技能", "不能据此推断缺乏技能",
+                           "团队缺乏 Rust 技能，需核实协作范围", "缺乏 Ruby 技能的依据"):
+                self.assertEqual(check(reason, local)["outcome"], "needs_check")
+
+        # An independent, explicit statement of ability has a different scope.
+        inputs = replace(inputs, facts=(inputs.facts[0] | {"text": "从未使用过 Rust。本人 Rust 技能不足。"},))
+        payload = build_rewrite_payload(inputs, self.draft)
+        self.assertEqual(check("Rust 技能不足", True)["outcome"], "needs_check")
+
+    def test_gap_is_not_an_unresolved_draft_claim(self):
+        preview = dict(blocks=[dict(block_id="m9", text="编写文档。")],
+                       facts=[dict(fact_version_id=78, text="未使用过 Rust")], job=dict(text="Rust 加分。文档"),
+                       matching_focus=[dict(requirement="Rust", jd_quote="Rust 加分", conclusion="gap",
+                                            fact_version_ids=[78]),
+                                       dict(requirement="文档", jd_quote="文档", conclusion="insufficient",
+                                            fact_version_ids=[])])
+
+        def options():
+            results = local_rewrite_format(preview)["json_schema"]["schema"]["anyOf"]
+            return results[1]["properties"]["hints"]["items"]["properties"]["jd_quote"]["enum"]
+
+        self.assertEqual(options(), ["文档"])
+        preview["blocks"][0]["text"] = "使用 Rust 编写工具。"
+        self.assertIn("Rust 加分", options())
+        preview["blocks"][0]["text"] = "编写文档。"
+        preview["facts"].append(dict(fact_version_id=82, text="用过 Rust"))
+        self.assertIn("Rust 加分", options())
+
+    def test_local_hint_binds_subject_and_compares_only_verified_limits(self):
+        target = "每周至少五天"
+        inputs = replace(self.inputs, job=dict(self.inputs.job, text=target + "；文档；Rust 加分"),
+                         facts=(self.inputs.facts[0] | dict(fact_version_id=78, text="每周最多到岗两天"),))
+        focus = [dict(requirement=target, jd_quote=target, conclusion="gap", fact_version_ids=[78]),
+                 dict(requirement="文档", jd_quote="文档", conclusion="evidenced", fact_version_ids=[]),
+                 dict(requirement="Rust", jd_quote="Rust 加分", conclusion="insufficient", fact_version_ids=[])]
+        draft = SimpleNamespace(blocks=parse_blocks("整理文档。"), jd_version_id=77)
+        comparison = "本人每周最多两天低于岗位要求每周至少五天。"
+
+        def check(reason, quote=None, local=True):
+            data = dict(proposals=[], no_changes_reason=None if quote else reason,
+                        hints=[dict(reason=reason, jd_quote=quote)] if quote else [])
+            payload = build_rewrite_payload(inputs, draft, focus=focus)
+            return validate_rewrite_output(json.dumps(data), inputs, payload, draft,
+                                           focus=focus, local_qwen=local)["outcome"]
+
+        self.assertEqual(check(comparison), "no_changes")
+        self.assertEqual(check("核对文档归属。", "文档"), "needs_check")
+        self.assertEqual(check(comparison, "文档", False), "needs_check")
+        for reason, quote in [(comparison, "文档"), (comparison, target), ("Rust 待核。", "文档"),
+                              ("岗位要求每周至少五天。", "文档"), ("每周最多两天。", "文档"),
+                              (comparison.replace("最多", "至少"), None),
+                              (comparison.replace("低于", "符合"), None),
+                              (comparison + "本人每周五天。", None)]:
+            with self.subTest(reason=reason, quote=quote), self.assertRaises(InvalidRewrite):
+                check(reason, quote)
+        draft.blocks = parse_blocks("原稿承诺每周到岗五天。")
+        self.assertEqual(check("请核对原稿。" + comparison, target), "needs_check")
+        focus[0]["fact_version_ids"] = []
+        with self.assertRaises(InvalidRewrite):
+            check(comparison)
+
+    def test_local_rewrite_grounds_numbers_and_separates_actions(self):
+        line = "整理 Rust 文档。"
+        draft = SimpleNamespace(blocks=parse_blocks(line), jd_version_id=77)
+        inputs = replace(self.inputs, job=dict(self.inputs.job, text="Rust；每周至少五天"),
+                         facts=(self.inputs.facts[0] | dict(fact_version_id=78, text=line),))
+        focus = [dict(requirement=q, jd_quote=q, conclusion=c, fact_version_ids=ids)
+                 for q, c, ids in [("Rust", "evidenced", [78]), ("每周至少五天", "insufficient", [])]]
+        payload = build_rewrite_payload(inputs, draft, focus=focus)
+        schema = local_rewrite_format(payload)["json_schema"]["schema"]
+        branches = schema["anyOf"][-1]["properties"]["proposals"]["anyOf"]
+        kinds = []
+        for branch in branches:
+            options = branch["items"]["anyOf"]
+            self.assertIn({"$ref": "#/$defs/addition"}, options)
+            fields = [v["properties"] for v in options if "properties" in v]
+            self.assertEqual(len(fields), 1)
+            kinds.extend(fields[0]["kind"]["enum"])
+            self.assertNotRegex("借用出勤差距", fields[0]["reason"]["pattern"])
+        self.assertCountEqual(kinds, ["modify", "delete"])
+        hint = schema["anyOf"][1]["properties"]["hints"]["items"]["properties"]
+        self.assertNotRegex("文档 78 项", hint["reason"]["pattern"])
+        self.assertNotRegex("文档 ７８ 项", hint["reason"]["pattern"])
+        self.assertRegex("核对文档版本。", hint["reason"]["pattern"])
+
+        delete = dict(kind="delete", target_block_id="b1", original_text=line, suggested_text=None,
+                      jd_quote="Rust", fact_version_ids=[78], reason="精简文档。", anchor_block_id=None,
+                      placement=None, order_after=None)
+        edit = delete | dict(kind="modify", suggested_text="整理了 Rust 文档。")
+
+        def check(*items, local=True):
+            raw = json.dumps(dict(proposals=items, hints=[], no_changes_reason=None))
+            return validate_rewrite_output(raw, inputs, payload, draft, focus=focus, local_qwen=local)
+
+        for pair in ((delete, edit), (edit, delete)):
+            with self.assertRaises(InvalidRewrite) as error:
+                check(*pair)
+            self.assertEqual(error.exception.code, "invalid_target")
+        with self.assertRaises(InvalidRewrite) as error:
+            check(delete | dict(reason="出勤条件不符。"))
+        self.assertEqual(error.exception.code, "invalid_quote")
+        self.assertEqual(check(delete)["outcome"], "proposals")
+        self.assertEqual(check(delete, edit, local=False)["outcome"], "proposals")
+
+    def test_fully_supported_single_claim_is_bound_to_its_own_evidence(self):
+        line = "使用 Rust 完成资料整理。"
+        preview = dict(
+            blocks=[dict(block_id="m9", text=line)], job=dict(text="要求 Rust、每周至少五天；Ruby 加分。"),
+            facts=[dict(fact_version_id=91, text="没有 Ruby 使用经历"),
+                   dict(fact_version_id=78, text=line), dict(fact_version_id=80, text="每周最多实习两天")],
+            matching_focus=[dict(requirement="Ruby", jd_quote="Ruby 加分", conclusion="gap", fact_version_ids=[91]),
+                            dict(requirement="Rust", jd_quote="要求 Rust", conclusion="evidenced", fact_version_ids=[78]),
+                            dict(requirement="每周至少五天", jd_quote="每周至少五天", conclusion="gap", fact_version_ids=[80])],
+        )
+
+        def branches():
+            return local_rewrite_format(preview)["json_schema"]["schema"]["anyOf"]
+
+        keep, edit = [row["properties"] for row in branches()]
+        self.assertEqual(keep["proposals"]["maxItems"], 0)
+        self.assertEqual(keep["hints"]["maxItems"], 0)
+        self.assertEqual(edit["hints"]["maxItems"], 0)
+        item = edit["proposals"]["items"]["properties"]
+        self.assertEqual(item["kind"]["enum"], ["modify"])
+        self.assertEqual(item["target_block_id"]["enum"], ["m9"])
+        self.assertEqual(item["fact_version_ids"]["minItems"], 1)
+        self.assertEqual(item["fact_version_ids"]["items"]["enum"], [78])
+        for rule in (keep["no_changes_reason"], item["reason"]):
+            self.assertRegex("Rust 使用场景清晰。", rule["pattern"])
+            self.assertNotRegex("Rust 每周五天。", rule["pattern"])
+            self.assertNotRegex("Ruby 未使用。", rule["pattern"])
+        self.assertRegex("资料整理：使用 Rust 完成。", item["suggested_text"]["pattern"])
+        self.assertRegex("将资料整理前置，突出 Rust 的用途。", item["reason"]["pattern"])
+        self.assertRegex("原句已写明 Rust 使用场景，与事实一致。", keep["no_changes_reason"]["pattern"])
+        for rule in (keep["no_changes_reason"], item["reason"], item["suggested_text"]):
+            for text in ("Rust 改进工作流程。", "Rust 提高效率。", "Rust 独立开发。"):
+                self.assertNotRegex(text, rule["pattern"])
+        self.assertNotRegex("改进 Rust 使用经历的措辞。", item["reason"]["pattern"])
+        supported = "使用 Rust 完成资料整理流程改进。"
+        preview["blocks"][0]["text"] = preview["facts"][1]["text"] = supported
+        retained, modified = [row["properties"] for row in branches()]
+        item = modified["proposals"]["items"]["properties"]
+        for rule in (retained["no_changes_reason"], item["suggested_text"], item["reason"]):
+            self.assertRegex("资料整理流程改进：使用 Rust 完成。", rule["pattern"])
+        preview["blocks"][0]["text"] = preview["facts"][1]["text"] = line
+        preview["blocks"][0]["text"] += "待核对。"
+        self.assertGreater(len(branches()), 2)
+        preview["blocks"][0]["text"] = line
+        preview["facts"][2]["text"] = "每周最多实习六天"
+        self.assertGreater(len(branches()), 2)
+
+    def test_local_prompt_separates_outcomes_without_changing_preview(self):
+        payload = build_rewrite_payload(self.inputs, self.draft)
+        default = build_rewrite_messages(payload)
+        local = build_rewrite_messages(payload, local_qwen=True)
+        self.assertEqual(default[1], local[1])
+        self.assertEqual(json.loads(local[1]["content"]), payload)
+        system = local[0]["content"]
+        self.assertEqual(system.count("no_changes_reason=null"), 2)
+        self.assertIn("proposals=[]，hints=[]", system)
+        self.assertNotIn("40%", system)
+        self.assertNotIn("b1", system)
+
+    def test_local_reasons_keep_job_metrics_separate_from_personal_evidence(self):
+        inputs = replace(
+            self.inputs, job=dict(self.inputs.job, text="每周至少五天"),
+            facts=(self.inputs.facts[0] | {"text": "每周最多三天"},),
+        )
+        payload = build_rewrite_payload(inputs, self.draft)
+
+        def check(reason, hint=False):
+            data = {"proposals": [], "no_changes_reason": None if hint else reason,
+                    "hints": [{"reason": reason, "jd_quote": inputs.job["text"]}] if hint else []}
+            return validate_rewrite_output(json.dumps(data), inputs, payload, self.draft, local_qwen=True)
+
+        for hint in (False, True):
+            with self.subTest(hint=hint):
+                self.assertEqual(check("本人每周最多三天，岗位每周至少五天。", hint)["outcome"],
+                                 "needs_check" if hint else "no_changes")
+                self.assertEqual(check("本人每周最多三天未达到岗位每周至少五天的要求。", hint)["outcome"],
+                                 "needs_check" if hint else "no_changes")
+                for reason in ("本人每周至少五天", "岗位每周至少五天，本人已达到五天", "每周三天且提升了百分之十 10%"):
+                    with self.assertRaises(InvalidRewrite) as caught:
+                        check(reason, hint)
+                    self.assertEqual(caught.exception.code, "invented_metric")
 
     def test_payload_is_minimal_redacted_and_preview_equals_sent_content(self):
         job = dict(
@@ -238,6 +539,66 @@ class PayloadValidationTests(SimpleTestCase):
             self.validate(data)
         self.assertEqual(caught.exception.code, "invalid_schema")
 
+    def test_hint_only_ignores_complete_references_to_sent_blocks(self):
+        self.draft.blocks += [
+            {"id": "b2", "text": ""},  # Present in the draft but omitted from the payload.
+            {"id": "ins-12", "text": SAMPLE_RESUME},
+            {"id": "m3", "text": SAMPLE_RESUME},
+        ]
+        hint = {"reason": "", "jd_quote": "每周至少四天"}
+        data = {"proposals": [], "no_changes_reason": None, "hints": [hint]}
+        for reason in ("当前简历段落(b1)未提及出勤频率", "段落（ins-12）与段落(m3)需核对"):
+            hint["reason"] = reason
+            result = self.validate(data)
+            self.assertEqual(result["outcome"], "needs_check")
+            self.assertEqual(result["proposals"], [])
+            self.assertIn(reason, result["hints"][0]["message"])
+
+        for reason in (
+            "段落(b2)", "段落(b10)", "段落(b01)", "段落(b1", "段落(b1）", "段落(b1x)",
+            "段落(x1)", "段落(b1)%", "段落(b1) 天", "段落(b1)X", "段落(b1))",
+            "依据(b1)", "段落(b1)及段落(b9)",
+            "段落(b1)提升 1%", "段落（b1）每周出勤１天", "段落(b1)每周出勤五天",
+        ):
+            with self.subTest(reason=reason):
+                hint["reason"] = reason
+                with self.assertRaises(InvalidRewrite) as caught:
+                    self.validate(data)
+                self.assertEqual(caught.exception.code, "invented_metric")
+
+        with self.assertRaises(InvalidRewrite) as caught:
+            self.validate({"proposals": [], "no_changes_reason": "段落(b1)无需修改", "hints": []})
+        self.assertEqual(caught.exception.code, "invented_metric")
+
+    def test_block_reference_does_not_change_which_metrics_are_supported(self):
+        fact = dict(self.inputs.facts[0], text="使用 SQL 完成 12 场活动的数据统计。")
+        self.inputs = replace(self.inputs, facts=(fact,))
+        hint = {"reason": "", "jd_quote": "要求 SQL"}
+        data = {"proposals": [], "no_changes_reason": None, "hints": [hint]}
+        for reason in (
+            "段落(b1)未提及 12 场活动", "段落（活动经历）中有 12 场", "段落(12 场活动)待核实",
+        ):
+            hint["reason"] = reason
+            self.assertIn(reason, self.validate(data)["hints"][0]["message"])
+
+        for reason in (
+            "段落(b12)待核实", "段落(b12待核实", "段落b12)待核实", "段落(b12）",
+            "段落(m12)", "段落（ins-12）", "段落(b1)及段落(b12)", "段落(b1)未提及 13 场活动",
+        ):
+            with self.subTest(reason=reason):
+                hint["reason"] = reason
+                with self.assertRaises(InvalidRewrite) as caught:
+                    self.validate(data)
+                self.assertEqual(caught.exception.code, "invented_metric")
+
+        self.draft.blocks.append({"id": "b12", "text": ""})
+        hint["reason"] = "段落(b12)待核实"
+        with self.assertRaises(InvalidRewrite) as caught:
+            self.validate(data)
+        self.assertEqual(caught.exception.code, "invented_metric")
+        self.draft.blocks[-1]["text"] = SAMPLE_RESUME
+        self.assertEqual(self.validate(data)["outcome"], "needs_check")
+
     def test_unselected_fact_references_and_private_output_are_rejected(self):
         fact_id = self.inputs.facts[0]["fact_version_id"]
         base = {
@@ -293,6 +654,57 @@ class PayloadValidationTests(SimpleTestCase):
         )
         for word in ("40", "python", "招聘", "管理", "搭建", "推荐"):
             self.assertIn(word, missing.lower())
+
+    def _validate_deletion(self, original, suggestion, *citations):
+        self.draft.blocks = parse_blocks(original)
+        facts = tuple(
+            dict(self.inputs.facts[0], fact_version_id=i, text=text)
+            for i, text in enumerate((original, *citations), 1)
+        )
+        self.inputs = replace(self.inputs, facts=facts)
+        proposal = {
+            "kind": "modify", "target_block_id": "b1",
+            "anchor_block_id": None, "placement": None, "order_after": None,
+            "original_text": original, "suggested_text": suggestion,
+            "reason": "精简表达。", "jd_quote": "要求 SQL",
+            "fact_version_ids": [fact["fact_version_id"] for fact in facts],
+        }
+        return self.validate({"proposals": [proposal], "no_changes_reason": None, "hints": []})
+
+    def test_negation_deletion_is_demoted_even_when_positive_claim_exists_elsewhere(self):
+        result = self._validate_deletion("我不负责项目，我负责客户。", "我负责项目，我负责客户。")
+        self.assertEqual(result["outcome"], "needs_check")
+        self.assertEqual(result["proposals"], [])
+        self.assertIn("否定范围变化 负责", result["hints"][0]["missing"])
+
+    def test_removing_other_person_attribution_requires_same_personal_action_and_object(self):
+        original = "使用 SQL 整理报名记录，由同事完成校园社团活动数据统计。"
+        suggestion = original.replace("由同事", "")
+        positive = "本人完成校园社团活动数据统计。"
+        negative = "本人未完成校园社团活动数据统计。"
+        for citations in (
+            (), (negative,), ("本人完成校园社团活动报名统计。",),
+            (positive, negative), (negative, positive), (positive + negative,),
+        ):
+            with self.subTest(citations=citations):
+                result = self._validate_deletion(original, suggestion, *citations)
+                self.assertEqual(result["outcome"], "needs_check")
+                self.assertEqual(result["proposals"], [])
+                self.assertIn("责任归属变化 同事/完成", result["hints"][0]["missing"])
+        self.assertEqual(self._validate_deletion(original, suggestion, positive)["outcome"], "proposals")
+
+    def test_denial_is_scoped_to_actor_action_and_object(self):
+        original = "由队友核对客户记录。"
+        suggestion = "核对客户记录。"
+        positive = "本人核对客户记录。"
+        for denial in ("我没有核对客户记录。", "本人并未核对客户记录。"):
+            with self.subTest(denial=denial):
+                facts = [original, positive, denial]
+                self.assertTrue(claim_issues(suggestion, facts, original))
+                self.assertEqual(claim_issues(original, facts, original), [])
+        for unrelated in ("同事未核对客户记录。", "我未管理客户记录。", "我未核对用户记录。"):
+            with self.subTest(unrelated=unrelated):
+                self.assertEqual(claim_issues(suggestion, [original, unrelated + positive], original), [])
 
     def test_pure_expression_modify_without_facts_is_allowed_but_add_requires_fact(self):
         modify = {
@@ -639,6 +1051,36 @@ class ConsentGenerationTests(RewriteCase):
         self.assertNotIn("secret database detail", save_failed.error_message)
         self.assertEqual(draft.proposals.count(), 4)
         self.assertEqual(draft.body_text, body)
+
+    def test_invalid_hint_preserves_report_and_draft(self):
+        fact = self.make_fact(4, "contribution", "使用 SQL 完成 12 场活动的数据统计。")
+        _, version, run = self.make_run_for(BASELINE, extra_facts=(fact,))
+        good, _, draft = self.generate(draft=self.make_draft(run))
+        self.assertEqual(good.status, RewriteGeneration.Status.SUCCEEDED)
+
+        def snapshot():
+            draft.refresh_from_db()
+            run.refresh_from_db()
+            version.refresh_from_db()
+            return (
+                version.text, run.status, list(run.items.values()), list(run.questions.values()),
+                draft.body_text, draft.body_version, draft.blocks, list(draft.proposals.values()),
+                list(draft.hints.values()),
+            )
+
+        before = snapshot()
+        for reason in ("段落(b12)待核实", "段落(b12待核实", "段落(b1)提升 1%"):
+            with self.subTest(reason=reason):
+                response = json.dumps({
+                    "proposals": [], "no_changes_reason": None,
+                    "hints": [{"reason": reason, "jd_quote": "要求 SQL"}],
+                })
+                failed, _, _ = self.generate(draft=draft, response=response)
+                self.assertEqual(failed.status, RewriteGeneration.Status.FAILED)
+                self.assertEqual(failed.error_code, "invented_metric")
+                self.assertFalse(failed.hints.exists())
+                self.assertFalse(failed.proposals.exists())
+                self.assertEqual(snapshot(), before)
 
     def test_late_response_after_revocation_is_discarded(self):
         draft = self.make_draft()
@@ -994,6 +1436,93 @@ class ConsentGenerationTests(RewriteCase):
             self.assertIn(token, page)
 
 
+class DeleteSourceTests(RewriteCase):
+    def setUp(self):
+        super().setUp()
+        self.draft = self.make_draft()
+        self.support = self.run.items.get(conclusion="evidenced")
+        self.other_item = self.run.items.get(conclusion="experience_not_expressed")
+        self.sample = json.loads(four_proposals_json(self.f1.pk, self.f2.pk, self.f3.pk))["proposals"]
+        self.delete = self.sample[2] | {
+            "target_block_id": "b1", "original_text": SUMMARY, "reason": "精简表述。",
+            "jd_quote": self.support.jd_quote, "fact_version_ids": [self.f1.pk],
+        }
+
+    def generate_deletes(self, *proposals, hints=()):
+        response = json.dumps(dict(proposals=proposals, hints=hints, no_changes_reason=None))
+        generation, provider, _ = self.generate(draft=self.draft, response=response)
+        self.assertEqual(len(provider.calls), 1)
+        return generation
+
+    def test_wrong_source_rejects_whole_batch_and_preserves_approval(self):
+        self.generate(draft=self.draft, response=no_changes_json())
+        approval = grant_approval(self.owner, self.draft.pk)
+        before = self.draft.content_hash
+        for quote, ids in (
+            ("每周至少四天", []), (self.other_item.jd_quote, [self.f2.pk]),
+            (self.other_item.jd_quote, [self.f1.pk]), (self.support.jd_quote, [self.f2.pk]),
+            (self.support.jd_quote, [self.f1.pk, self.f2.pk]),
+        ):
+            with self.subTest(quote=quote, ids=ids):
+                wrong = self.delete | dict(jd_quote=quote, fact_version_ids=ids)
+                generation = self.generate_deletes(
+                    self.sample[0], wrong, hints=[dict(jd_quote=quote, reason="请核对。")],
+                )
+                self.assertEqual(generation.status, RewriteGeneration.Status.FAILED)
+                self.assertEqual(generation.error_code, "invalid_fact_reference")
+                self.assertFalse(generation.outcome)
+                self.assertFalse(self.draft.proposals.exists())
+                self.assertFalse(self.draft.hints.exists())
+                self.assertFalse(RewriteEvidence.objects.exists())
+                self.draft.refresh_from_db()
+                self.assertEqual((self.draft.content_hash, self.draft.body_version), (before, 1))
+                self.assertEqual(current_approval(self.owner, self.draft).pk, approval.pk)
+
+    def test_supported_editorial_and_unsupported_deletes_can_be_accepted(self):
+        for proposal in (self.delete, self.delete | dict(fact_version_ids=[]), self.sample[2]):
+            with self.subTest(block=proposal["target_block_id"], ids=proposal["fact_version_ids"]):
+                generation = self.generate_deletes(proposal)
+                self.assertEqual(generation.status, RewriteGeneration.Status.SUCCEEDED)
+                saved = generation.proposals.get()
+                self.assertEqual(saved.matching_item.jd_quote, proposal["jd_quote"])
+                self.assertEqual(list(saved.evidence.values_list("fact_version_pk", flat=True)),
+                                 proposal["fact_version_ids"])
+                accept_proposal(self.owner, saved.pk, request_token=self.fake_token())
+                self.draft.refresh_from_db()
+                self.assertNotIn(proposal["original_text"], self.draft.body_text)
+                undo_acceptance(self.owner, saved.pk, request_token=self.fake_token())
+                self.draft.refresh_from_db()
+                self.assertEqual(self.draft.body_text, BASELINE)
+
+    def test_old_pending_delete_cannot_remove_supported_block(self):
+        generation = self.generate_deletes(self.sample[2])
+        # A pre-fix row could pair an unrelated report item with this exact original.
+        generation.proposals.update(target_block_id="b1", original_text=SUMMARY)
+        saved = generation.proposals.get()
+        with self.assertRaises(RewriteConflict):
+            accept_proposal(self.owner, saved.pk, request_token=self.fake_token())
+        saved.refresh_from_db()
+        self.draft.refresh_from_db()
+        self.assertEqual(saved.status, RewriteProposal.Status.NEEDS_REVIEW)
+        self.assertFalse(saved.decisions.exists())
+        self.assertEqual((self.draft.body_text, self.draft.body_version), (BASELINE, 1))
+        self.assertTrue(approval_blockers(self.owner, self.draft))
+
+    def test_accept_rechecks_saved_versions_even_after_clean_sync(self):
+        saved = self.generate_deletes(self.delete).proposals.get()
+        state = sync_draft(self.owner, self.draft)
+        # Simulate an older pre-check. The locked read must reject a selected but unrelated version.
+        saved.evidence.update(fact_id=self.f2.fact_id, fact_version=self.f2,
+                              fact_version_pk=self.f2.pk, quote=self.f2.text)
+        with patch("rewriting.services.sync_draft", return_value=state), self.assertRaises(RewriteConflict):
+            accept_proposal(self.owner, saved.pk, request_token=self.fake_token())
+        saved.refresh_from_db()
+        self.draft.refresh_from_db()
+        self.assertEqual(saved.status, RewriteProposal.Status.NEEDS_REVIEW)
+        self.assertFalse(saved.decisions.exists())
+        self.assertEqual((self.draft.body_text, self.draft.body_version), (BASELINE, 1))
+
+
 class OperationsTests(RewriteCase):
     def test_accept_reject_undo_and_edit_accept_are_atomic_and_traceable(self):
         draft = self.make_draft()
@@ -1196,8 +1725,8 @@ class OperationsTests(RewriteCase):
                     "placement": None,
                     "original_text": SUMMARY,
                     "suggested_text": None,
-                    "reason": "删除该表述以避免保留无依据主张。",
-                    "jd_quote": "Python 加分",
+                    "reason": "精简该段表述。",
+                    "jd_quote": "要求 SQL、每周至少四天",
                     "fact_version_ids": [],
                     "order_after": None,
                 },

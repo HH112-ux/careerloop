@@ -13,6 +13,12 @@ from django.views.decorators.debug import sensitive_variables
 from .models import ModelConfig
 
 
+def uses_local_qwen(config):
+    # Only this Ollama endpoint and model were verified with structured output.
+    return (config.base_url == "http://127.0.0.1:11434/v1"
+            and config.model == "qwen3.5:9b-mlx" and not config.encrypted_key)
+
+
 @sensitive_variables()
 def probe(config):
     url = urlsplit(config.base_url)

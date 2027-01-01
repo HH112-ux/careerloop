@@ -12,7 +12,7 @@ from django.utils.crypto import salted_hmac
 from django.views.decorators.debug import sensitive_variables
 
 from workspace.models import ModelConfig
-from workspace.probe import model_connection
+from workspace.probe import model_connection, uses_local_qwen
 from .source import TOPIC_CHOICES
 
 PURPOSE = "求职意向解析"
@@ -159,6 +159,31 @@ def validate(data):
     return draft.cleaned_data
 
 
+def _intent_response_format():
+    def enum(values):
+        return {"type": "string", "enum": list(values)}
+
+    number = {"anyOf": [{"type": "integer"}, enum([""])]}
+    properties = {
+        "topic": enum(["", *TOPIC_CHOICES]),
+        "city": {"type": "string"},
+        "days": number,
+        "salary": number,
+        "salary_currency": enum(key for key, _ in CURRENCY_CHOICES),
+        "salary_period": enum(key for key, _ in PERIOD_CHOICES),
+        "remote": enum(["", "yes"]),
+        **{key + "_level": enum(["prefer", "hard"]) for key in RULES},
+    }
+    return {
+        "type": "json_schema",
+        "json_schema": {
+            "name": "intent", "strict": True,
+            "schema": {"type": "object", "properties": properties,
+                       "required": list(properties), "additionalProperties": False},
+        },
+    }
+
+
 @sensitive_variables()
 def parse(user, form, token):
     try:
@@ -174,6 +199,13 @@ def parse(user, form, token):
         }
         if url.hostname in ("localhost", "127.0.0.1", "::1"):
             payload["reasoning_effort"] = "none"
+        if uses_local_qwen(config):
+            payload["temperature"] = 0
+            payload["response_format"] = _intent_response_format()
+            payload["messages"][0]["content"] += (
+                "只填模板规定的字段。只有明确强制的条件才用 hard。意愿、希望及未强调必须的城市均为 prefer。"
+                "无薪资信息时薪资、币种和周期全留空。允许远程的偏好也填 yes。"
+            )
         body = json.dumps(payload)
         with model_connection(url) as conn:
             # Re-check after DNS/TLS setup, including manual retries.

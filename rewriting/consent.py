@@ -5,6 +5,7 @@ import json
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q
+from django.http import Http404
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
@@ -74,10 +75,22 @@ def rewrite_scope(inputs, config, run, draft, payload):
         "base_url": config.base_url,
         "model_name": config.model,
     }
-    return salted_hmac(
+    scope = salted_hmac(
         "rewriting.consent",
         json.dumps(scope_payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")),
         algorithm="sha256",
+    ).hexdigest()
+    # A retry form rendered while authorized has a prechecked consent box.
+    # Bind it to the last revocation so it cannot silently grant again.
+    history = RewriteConsent.objects.filter(user_id=inputs.binding.owner_id, match_run=run)
+    revoked_id = history.filter(revoked_at__isnull=False).order_by("-pk").values_list(
+        "pk", flat=True
+    ).first()
+    if revoked_id is None or history.filter(scope=scope, revoked_at=None).exists():
+        # Keep already-active grants issued before revocation binding was added.
+        return scope
+    return salted_hmac(
+        "rewriting.consent.revocation", f"{scope}:{revoked_id}", algorithm="sha256"
     ).hexdigest()
 
 
@@ -91,12 +104,24 @@ def active_rewrite_consent(user, scope):
 
 @transaction.atomic
 def authorize_rewrite(user, inputs, config, run, draft, payload, *, expected_scope=None):
+    from .services import sync_draft
+
+    if not expected_scope or inputs.binding.owner_id != user.pk:
+        raise AuthorizationChanged
+    get_user_model().objects.select_for_update().get(pk=user.pk)
     scope = rewrite_scope(inputs, config, run, draft, payload)
-    if expected_scope is not None and expected_scope != scope:
+    if expected_scope != scope:
+        raise AuthorizationChanged
+    # Recheck the confirmed snapshot under the same owner lock as revocation.
+    # A scope calculated from stale objects must not grant access to a new draft.
+    try:
+        current = sync_draft(user, draft, persist=False)
+    except Http404:
+        raise AuthorizationChanged from None
+    if not current.visible or current.scope != scope or current.draft.source_run_id != run.pk:
         raise AuthorizationChanged
     selection = inputs.binding.selection
     selection_digest = selection_hash(user.pk, selection)
-    get_user_model().objects.select_for_update().get(pk=user.pk)
     active = RewriteConsent.objects.filter(
         user=user,
         match_run=run,
@@ -138,7 +163,9 @@ def assert_rewrite_authorized(
     return config
 
 
+@transaction.atomic
 def revoke_rewrite_consents(user, match_run=None, *, draft=None):
+    get_user_model().objects.select_for_update().get(pk=user.pk)
     queryset = RewriteConsent.objects.filter(user=user, revoked_at__isnull=True)
     if draft is not None:
         from .models import RewriteGeneration

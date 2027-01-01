@@ -28,8 +28,10 @@ from matching.services import get_run as get_match_run
 from matching.services import selection_for_run
 from workspace.discovery.jobs import available_job_versions
 from workspace.models import JobVersion, ResumeVersion
+from workspace.probe import uses_local_qwen
 
 from .analysis import (
+    LOCAL_PROMPT_VERSION,
     MAX_SUGGESTION_CHARS,
     PROMPT_VERSION,
     InvalidRewrite,
@@ -38,6 +40,7 @@ from .analysis import (
     build_rewrite_payload,
     claim_issues,
     contains_private_output,
+    saved_delete_sources_match,
     validate_rewrite_output,
 )
 from .approvals import invalidate_approvals, revalidate_approvals
@@ -392,6 +395,15 @@ def _proposal_dependency_issue(user, draft, proposal, *, blocks=None, check_loca
         fact = selected.get(evidence.fact_version_pk)
         if not fact or fact["fact_id"] != evidence.fact_id:
             return "引用事实已改版、撤回确认、取消选用或删除，需重新核对。"
+    # Acceptance skips the locator check but must still verify pre-existing deletes.
+    if (
+        proposal.kind == RewriteProposal.Kind.DELETE
+        and proposal.status == RewriteProposal.Status.PENDING
+        and not saved_delete_sources_match(
+            proposal, job_version.text, selected.values(), match_focus(draft.source_run)
+        )
+    ):
+        return "删除提案的岗位和事实依据与目标段落不符，需重新核对。"
     if not check_locator:
         return ""
     current_blocks = draft.blocks if blocks is None else blocks
@@ -766,8 +778,8 @@ def start_generation(
     scope = rewrite_scope(inputs, config, run, draft, payload)
     if expected_scope is not None and expected_scope != scope:
         raise AuthorizationChanged
-    messages = build_rewrite_messages(payload)
-    factory = provider_factory or get_provider
+    local_qwen = uses_local_qwen(config)
+    messages = build_rewrite_messages(payload, local_qwen=local_qwen)
 
     existing = None
     with transaction.atomic():
@@ -790,7 +802,7 @@ def start_generation(
                 consent_record = active_rewrite_consent(user, scope)
                 if not consent_record:
                     raise ConsentRequired
-            provider = factory(config)
+            provider = provider_factory(config) if provider_factory else get_provider(config, for_rewriting=True)
             provider_name = getattr(provider, "name", "openai-compatible")
             generation = RewriteGeneration.objects.create(
                 user=user,
@@ -801,7 +813,7 @@ def start_generation(
                 consent_scope=scope,
                 recipient=recipient_label(config),
                 provider=provider_name,
-                prompt_version=PROMPT_VERSION,
+                prompt_version=LOCAL_PROMPT_VERSION if local_qwen else PROMPT_VERSION,
                 status=RewriteGeneration.Status.PROCESSING,
             )
     if existing:
@@ -878,6 +890,7 @@ def start_generation(
             payload,
             fresh_draft,
             focus=match_focus(fresh_run),
+            local_qwen=local_qwen,
         )
     except AuthorizationChanged:
         return _finish_generation(

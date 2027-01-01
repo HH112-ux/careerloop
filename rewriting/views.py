@@ -522,10 +522,21 @@ def _handle_post(request, run):
             ),
         )
         return redirect("rewriting:workbench", pk=run.pk)
-    expected_scope = request.POST.get("scope") or None
     try:
+        # Both actions can grant consent. Never substitute the current scope
+        # for a missing or ambiguous confirmation from the workbench.
+        checks = request.POST.getlist("consent")
+        if (
+            not state.scope or draft.source_run_id != run.pk
+            or request.POST.getlist("scope") != [state.scope]
+            or request.POST.getlist("action") != [action]
+            or checks not in ([], ["on"])
+        ):
+            raise AuthorizationChanged
+        consent = checks == ["on"]
+        expected_scope = state.scope
         if action == "authorize":
-            if request.POST.get("consent") != "on":
+            if not consent:
                 messages.error(
                     request,
                     "请先核对接收方、用途、字段范围与版本，并勾选授权后再确认。",
@@ -548,7 +559,7 @@ def _handle_post(request, run):
             generation = start_generation(
                 request.user,
                 draft.pk,
-                consent=request.POST.get("consent") == "on",
+                consent=consent,
                 expected_scope=expected_scope,
                 request_token=token,
             )

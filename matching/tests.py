@@ -602,6 +602,18 @@ class PayloadAndValidationTests(SimpleTestCase):
         for value in technical_job.splitlines():
             self.assertFalse(contains_private_output(value))
         data = self.valid_data()
+        for subject in (
+            "使用 Dockerfile.dev 构建镜像", "Node.js", "ASP.NET Core", "VB.NET", "java.io",
+            "System.IO", "GitHub Actions", "GitLab CI", "Gitee", "微信公众号运营与手机端开发", "电话销售与电话会议",
+        ):
+            data["questions"].append({
+                "requirement_index": len(data["items"]), "question": f"能否说明你在{subject}方面的实践？",
+                "why": "尚需核对本人承担的工作。",
+            })
+            data["items"].append({
+                "kind": "hard", "requirement": subject, "jd_quote": subject,
+                "conclusion": "insufficient", "reason": "已确认材料未说明该项经历。", "evidence": [],
+            })
         data["items"][0]["reason"] = (
             "面试时间 2026-12-30 12:30:45；构建版本 v1.2.3.4.5.6.7.8.9；"
             "使用 Dockerfile.dev；Requirement ID: 7；兼容 Node.js、ASP.NET Core、"
@@ -622,6 +634,15 @@ class PayloadAndValidationTests(SimpleTestCase):
             job=dict(self.inputs.job, text=technical + "\n" + self.inputs.job["text"]),
         )
         data = self.valid_data()
+        for subject in ("Python 3.12", "Node.js", "ASP.NET Core", "java.io", "GitHub Actions", "GitLab CI"):
+            data["questions"].append({
+                "requirement_index": len(data["items"]), "question": f"是否使用过 {subject}，具体做过什么？",
+                "why": "尚需核对该项技术的使用经历。",
+            })
+            data["items"].append({
+                "kind": "hard", "requirement": subject, "jd_quote": subject,
+                "conclusion": "insufficient", "reason": "已确认材料未说明该项技能。", "evidence": [],
+            })
         data["items"][0]["reason"] = (
             "对应 Python 3.12、Node.js、ASP.NET Core、java.io、GitHub Actions、"
             "GitLab CI 与 12:30、1.5%、v1.2.3。"
@@ -641,7 +662,7 @@ class PayloadAndValidationTests(SimpleTestCase):
             facts=(
                 fact_sample(J1) | {"fact_version_id": 31, "text": RESUME},
                 fact_sample(J1) | {"fact_version_id": 32, "text": "每周最多实习三天"},
-                fact_sample(J1) | {"fact_version_id": 33, "text": "没有 Python 使用经历"},
+                fact_sample(J1) | {"fact_version_id": 33, "text": "仅了解 Rust 概念，尚未说明是否写过代码"},
                 fact_sample(J1) | {"fact_version_id": 34, "text": "可以每周到岗四天"},
             ),
         )

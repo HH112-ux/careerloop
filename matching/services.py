@@ -166,7 +166,6 @@ def start_run(
         raise MatchUnavailable(exc.message) from None
     messages = build_messages(payload)
 
-    factory = provider_factory or get_provider
     existing = None
 
     with transaction.atomic():
@@ -189,7 +188,7 @@ def start_run(
                 touch(user.pk, "resume", resume)
                 for fact in Fact.objects.filter(versions__pk__in=selection.fact_version_ids):
                     touch(user.pk, "fact", fact)
-            provider = factory(config)
+            provider = provider_factory(config) if provider_factory else get_provider(config, for_matching=True)
             provider_name = getattr(provider, "name", "openai-compatible")
             run = MatchRun.objects.create(
                 user=user,
