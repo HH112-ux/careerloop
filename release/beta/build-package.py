@@ -17,35 +17,45 @@ import zipfile
 from pathlib import Path
 
 
-DEFAULT_VERSION = "careerloop-m8-internal-beta.2"
-DEFAULT_TAG = "m8-internal-beta.2"
+DEFAULT_VERSION = "careerloop-m8-internal-beta.3"
+DEFAULT_TAG = "m8-internal-beta.3"
 DEFAULT_BASE = "0a83c0a900b86d5f1da3809677033a13697cfeeb"
 
-WHEEL_TARGETS: dict[str, list[str]] = {
-    "windows-x64-cp312": [
-        "--platform",
-        "win_amd64",
-        "--python-version",
-        "3.12",
-        "--implementation",
-        "cp",
-        "--abi",
-        "cp312",
-    ],
-    "macos-arm64-cp312": [
-        "--platform",
-        "macosx_13_0_arm64",
-        "--platform",
-        "macosx_11_0_arm64",
-        "--platform",
-        "macosx_10_13_universal2",
-        "--python-version",
-        "3.12",
-        "--implementation",
-        "cp",
-        "--abi",
-        "cp312",
-    ],
+WHEEL_TARGETS: dict[str, dict[str, list[str]]] = {
+    "windows-x64-cp312": {
+        "pip_args": [
+            "--platform",
+            "win_amd64",
+            "--python-version",
+            "3.12",
+            "--implementation",
+            "cp",
+            "--abi",
+            "cp312",
+        ],
+        # pip evaluates environment markers on the build host, so Windows-only
+        # runtime requirements must be requested explicitly. Reviewing the base
+        # dependency metadata for requirements.txt found tzdata as the only
+        # Windows-only transitive requirement (Django, psycopg, and tzlocal).
+        "extra_requirements": ["tzdata==2026.6"],
+    },
+    "macos-arm64-cp312": {
+        "pip_args": [
+            "--platform",
+            "macosx_13_0_arm64",
+            "--platform",
+            "macosx_11_0_arm64",
+            "--platform",
+            "macosx_10_13_universal2",
+            "--python-version",
+            "3.12",
+            "--implementation",
+            "cp",
+            "--abi",
+            "cp312",
+        ],
+        "extra_requirements": [],
+    },
 }
 
 FORBIDDEN_NAMES = {
@@ -175,6 +185,10 @@ def validate_wheelhouse(directory: Path, target: str) -> int:
             raise BuildError(f"{target}: mismatched wheel {wheel.name}")
         if target.startswith("macos-") and "macosx" not in lower:
             raise BuildError(f"{target}: mismatched wheel {wheel.name}")
+    if target.startswith("windows-") and not any(
+        wheel.name.lower().startswith("tzdata-") for wheel in wheels
+    ):
+        raise BuildError(f"{target}: missing Windows runtime dependency tzdata")
     return len(wheels)
 
 
@@ -194,9 +208,10 @@ def download_wheelhouses(stage: Path, targets: list[str]) -> dict[str, int]:
             "download",
             "--disable-pip-version-check",
             "--only-binary=:all:",
-            *WHEEL_TARGETS[target],
+            *WHEEL_TARGETS[target]["pip_args"],
             "-r",
             str(requirements),
+            *WHEEL_TARGETS[target]["extra_requirements"],
             "-d",
             str(directory),
         ]

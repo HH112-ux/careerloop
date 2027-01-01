@@ -4,13 +4,13 @@ on:
   push:
     branches:
       - HH112-ux/careerloop-beta
-      - HH112-ux/beta2-windows-verify
+      - HH112-ux/beta3-windows-verify
   workflow_dispatch:
     inputs:
       release_tag:
         description: "Release tag to verify (package version is careerloop-<tag>)"
         required: true
-        default: "m8-internal-beta.2"
+        default: "m8-internal-beta.3"
         type: string
       asset_source:
         description: "Auto-detect published release ZIP, or force release/source"
@@ -36,8 +36,8 @@ jobs:
           - cmd
           - powershell
     env:
-      RELEASE_TAG: ${{ inputs.release_tag || 'm8-internal-beta.2' }}
-      PACKAGE_VERSION: careerloop-${{ inputs.release_tag || 'm8-internal-beta.2' }}
+      RELEASE_TAG: ${{ inputs.release_tag || 'm8-internal-beta.3' }}
+      PACKAGE_VERSION: careerloop-${{ inputs.release_tag || 'm8-internal-beta.3' }}
       ASSET_SOURCE: ${{ inputs.asset_source || 'auto' }}
       ENTRY: ${{ matrix.entry }}
       GH_TOKEN: ${{ github.token }}
@@ -145,6 +145,10 @@ jobs:
           if (-not (Test-Path -LiteralPath (Join-Path $packageRoot "start-beta.py") -PathType Leaf)) {
             throw "Extracted package root is missing start-beta.py"
           }
+          $tzdataWheels = @(Get-ChildItem -LiteralPath (Join-Path $packageRoot "wheelhouse\windows-x64-cp312") -Filter "tzdata-*.whl" -ErrorAction SilentlyContinue)
+          if ($tzdataWheels.Count -eq 0) {
+            throw "Windows wheelhouse is missing the tzdata runtime dependency"
+          }
 
           $stdoutLog = Join-Path $env:RUNNER_TEMP "launcher.stdout.log"
           $stderrLog = Join-Path $env:RUNNER_TEMP "launcher.stderr.log"
@@ -247,7 +251,7 @@ jobs:
 
           $versionText = Get-Content -LiteralPath (Join-Path $packageRoot "VERSION.txt") -Raw -Encoding UTF8
           if ($versionText -notmatch "version=$([regex]::Escape($env:PACKAGE_VERSION))") {
-            throw "VERSION.txt does not contain the expected beta.2 version"
+            throw "VERSION.txt does not contain the expected beta version"
           }
 
           Write-Host "WINDOWS_BETA_OK entry=$env:ENTRY version=$env:PACKAGE_VERSION smoke=ok offline_wheelhouse=ok"
