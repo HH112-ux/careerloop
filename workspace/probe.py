@@ -12,6 +12,9 @@ from django.views.decorators.debug import sensitive_variables
 
 from .models import ModelConfig
 
+PROBE_MAX_TOKENS = 32
+REQUEST_TIMEOUT = 12
+
 
 def uses_local_qwen(config):
     # Only this Ollama endpoint and model were verified with structured output.
@@ -26,7 +29,7 @@ def probe(config):
     payload = json.dumps({
         "model": config.model,
         "messages": [{"role": "user", "content": "Hi"}],
-        "max_tokens": 1,
+        "max_tokens": PROBE_MAX_TOKENS,
     })
     try:
         if config.encrypted_key:
@@ -38,14 +41,31 @@ def probe(config):
                 base_url=config.base_url, model=config.model, encrypted_key=config.encrypted_key,
             ).exists():
                 return False, "模型配置已失效，请重新核对。"
-            conn.request("POST", url.path + "/chat/completions", payload, headers)
+            conn.request("POST", endpoint_path(url, "chat/completions"), payload, headers)
             response = conn.getresponse()
             if response.status in (401, 403):
                 return False, "鉴权失败，请检查 API Key 和模型权限。"
+            if response.status == 400:
+                return False, (
+                    "服务返回 HTTP 400：测试请求 POST …/chat/completions"
+                    f"（JSON 含 model、messages、max_tokens={PROBE_MAX_TOKENS}）未被接受。"
+                    "请检查 Base URL、模型名称及服务是否支持该参数。"
+                )
+            if response.status == 404:
+                return False, "服务返回 HTTP 404，请检查 Base URL 的路径（例如是否需要 /v1）与模型名称。"
+            if response.status == 402:
+                return False, "服务返回 HTTP 402，请检查账户余额或计费状态。"
+            if response.status == 429:
+                return False, "服务返回 HTTP 429，请求过于频繁或额度受限，请稍后重试。"
+            if response.status >= 500:
+                return False, f"服务暂时不可用（HTTP {response.status}），请稍后重试。"
             if response.status != 200:
-                return False, f"服务返回 HTTP {response.status}，请检查接口地址与模型名称。"
+                return False, f"服务返回 HTTP {response.status}，请检查接口地址、模型名称与服务状态。"
             data = json.loads(response.read(65536))
-            if isinstance(data["choices"][0]["message"], dict):
+            message = data["choices"][0]["message"]
+            if isinstance(message, dict) and any(
+                key in message for key in ("content", "reasoning_content", "tool_calls", "function_call")
+            ):
                 return True, "连接成功，模型已响应。"
     except InvalidToken:
         return False, "无法解密，请重新填写密钥。"
@@ -58,17 +78,27 @@ def probe(config):
     return False, "响应不符合 OpenAI 对话接口格式，请检查配置。"
 
 
-def model_connection(url):
+def endpoint_path(url, suffix):
+    base_path = url.path.rstrip("/")
+    return f"{base_path}/{suffix.lstrip('/')}"
+
+
+def model_connection(url, timeout=None):
     """Pin the vetted address while retaining the original TLS and Host name."""
+    if timeout is None:
+        timeout = REQUEST_TIMEOUT
     local = url.hostname in ("localhost", "127.0.0.1", "::1")
     port = url.port or (443 if url.scheme == "https" else 80)
-    conn = http.client.HTTPConnection(url.hostname, port, timeout=12)
+    if url.scheme == "https":
+        conn = http.client.HTTPSConnection(url.hostname, port, timeout=timeout)
+    else:
+        conn = http.client.HTTPConnection(url.hostname, port, timeout=timeout)
     for _, _, _, _, address in socket.getaddrinfo(url.hostname, port, type=socket.SOCK_STREAM):
         ip = ipaddress.ip_address(address[0])
         if not (ip.is_loopback if local else ip.is_global and not ip.is_multicast):
             continue
         try:
-            conn.sock = socket.create_connection((str(ip), port), timeout=12)
+            conn.sock = socket.create_connection((str(ip), port), timeout=timeout)
         except OSError:
             continue
         if url.scheme == "https":

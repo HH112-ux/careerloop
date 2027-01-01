@@ -1,4 +1,6 @@
-from cryptography.fernet import Fernet
+import json
+
+from cryptography.fernet import Fernet, InvalidToken
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, views as auth_views
@@ -6,10 +8,10 @@ from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.forms import UserCreationForm
 from django.db import transaction
 from django.db.models import F, Prefetch
-from django.http import HttpResponse, Http404
+from django.http import HttpResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
-from django.views.decorators.debug import sensitive_post_parameters
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_http_methods
 
 from retention.lifecycle import active, lock_owner, touch
@@ -17,7 +19,8 @@ from .discovery.jobs import evaluate, freshness, visible_jobs
 from .discovery.refresh import current
 from .discovery.source import allowed, permission_for
 from .formstyles import style_form_fields
-from .forms import ConfigForm, ImportForm, JobForm, TextForm
+from .forms import ConfigForm, ImportForm, JobForm, ModelCatalogForm, TextForm
+from .model_catalog import ModelCatalogError, discover_models
 from .models import Job, JobVersion, ModelConfig, Resume, ResumeVersion
 from .probe import probe
 
@@ -44,7 +47,8 @@ def register(request):
 @never_cache
 @sensitive_post_parameters()
 def model_settings(request):
-    config = ModelConfig.objects.filter(user=request.user).first() or ModelConfig(user=request.user)
+    saved = ModelConfig.objects.filter(user=request.user).first()
+    config = saved or ModelConfig(user=request.user)
     form = style_form_fields(ConfigForm(request.POST if request.method == "POST" else None, instance=config))
     if form.is_valid():
         if key := form.cleaned_data["api_key"]:
@@ -65,7 +69,89 @@ def model_settings(request):
             ok, status = probe(config)
             (messages.success if ok else messages.error)(request, status)
         return redirect("settings")
-    return render(request, "settings.html", {"form": form, "has_key": bool(config.encrypted_key)})
+    has_key = bool(saved and saved.encrypted_key)
+    return render(request, "settings.html", {
+        "form": form,
+        "has_key": has_key,
+        "autoload_models": request.method == "GET" and bool(saved and saved.base_url),
+        "saved_base_url": saved.base_url if has_key else "",
+    })
+
+
+def _catalog_error(code, message, status):
+    response = JsonResponse({"error": {"code": code, "message": message}}, status=status)
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@login_not_required
+@never_cache
+@sensitive_post_parameters()
+@sensitive_variables("api_key", "submitted_key", "payload")
+def model_catalog(request):
+    if not request.user.is_authenticated:
+        return _catalog_error("login_required", "请先登录。", 401)
+    if request.method != "POST":
+        response = _catalog_error("method_not_allowed", "请求方式不正确。", 405)
+        response["Allow"] = "POST"
+        return response
+    try:
+        if request.content_type == "application/json":
+            if len(request.body) > 16384:
+                raise ValueError
+            data = json.loads(request.body)
+            if not isinstance(data, dict):
+                raise ValueError
+            base_url = data.get("base_url", "")
+            api_key_value = data.get("api_key", "")
+            clear_key = data.get("clear_key", False)
+            if api_key_value is None:
+                api_key_value = ""
+            if clear_key is None:
+                clear_key = False
+            if (not isinstance(base_url, str) or not isinstance(api_key_value, str)
+                    or not isinstance(clear_key, (bool, str, int))):
+                raise ValueError
+            payload = {"base_url": base_url, "api_key": api_key_value, "clear_key": clear_key}
+        elif request.content_type in ("application/x-www-form-urlencoded", "multipart/form-data"):
+            payload = request.POST
+        else:
+            raise ValueError
+    except (ValueError, RecursionError):
+        return _catalog_error("invalid_request", "请使用 JSON 对象提交。", 400)
+    form = ModelCatalogForm(payload)
+    if not form.is_valid():
+        message = "请求参数不正确，请检查接口地址与密钥。"
+        for errors in form.errors.values():
+            if errors:
+                message = errors[0]
+                break
+        return _catalog_error("invalid_request", message, 400)
+    base_url = form.cleaned_data["base_url"]
+    submitted_key = form.cleaned_data["api_key"]
+    clear_key = form.cleaned_data["clear_key"]
+    config = ModelConfig.objects.filter(user=request.user).first()
+    api_key = submitted_key
+    if not api_key and not clear_key and config and config.encrypted_key:
+        if base_url != config.base_url.rstrip("/"):
+            return _catalog_error(
+                "key_required",
+                "更换接口地址时，请重新输入对应 API Key，或勾选“清除已保存的密钥”后重试。",
+                400,
+            )
+        try:
+            api_key = Fernet(settings.MODEL_ENCRYPTION_KEY).decrypt(
+                config.encrypted_key.encode()
+            ).decode()
+        except (InvalidToken, UnicodeError, ValueError):
+            return _catalog_error("key_unreadable", "已保存的密钥无法解密，请重新输入。", 400)
+    try:
+        models = discover_models(base_url, api_key)
+    except ModelCatalogError as exc:
+        return _catalog_error(exc.code, exc.message, exc.status)
+    response = JsonResponse({"models": models})
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @never_cache

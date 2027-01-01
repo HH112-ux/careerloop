@@ -17,6 +17,7 @@ urlpatterns = [
     path("register/", views.register, name="register"),
     path("logout/", auth.LogoutView.as_view(), name="logout"),
     path("settings/", views.model_settings, name="settings"),
+    path("settings/models/", views.model_catalog, name="model_catalog"),
     path("resumes/", views.records, {"kind": "resume"}, name="resumes"),
     path("discover/", discover, name="discover"),
     path("jobs/", views.records, {"kind": "job"}, name="jobs"),

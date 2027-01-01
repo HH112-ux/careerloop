@@ -10,11 +10,10 @@
     </div>
   </div>
   <section class="card">
-    <form method="post" data-probe class="form-card" data-dirty-check>
+    <form method="post" data-probe class="form-card" data-dirty-check data-model-catalog-url="{% url 'model_catalog' %}"{% if has_key %} data-saved-base-url="{{ saved_base_url }}"{% endif %}{% if autoload_models %} data-model-autoload="true"{% endif %}>
       {% csrf_token %}
       {{ form.non_field_errors }}
       {{ form.base_url.as_field_group }}
-      {{ form.model.as_field_group }}
       {{ form.api_key.as_field_group }}
       {% if has_key %}
         <p class="small">已加密保存密钥。留空沿用，更换接口时请重新输入或清除。</p>
@@ -22,6 +21,17 @@
       {% else %}
         <p class="small">本机模型无需密钥时可留空。</p>
       {% endif %}
+      <div class="model-discovery" data-model-discovery>
+        <div class="model-discovery-head">
+          <span class="model-discovery-label" id="model-list-label">可用模型列表</span>
+          <button class="btn" data-variant="outline" type="button" data-discover-models aria-controls="model-select">获取模型列表</button>
+        </div>
+        <p class="small model-discovery-hint">填写接口地址与 API Key 后，可获取该服务返回的真实模型；列表不可用时仍可在下方手动填写。</p>
+        <label class="sr-only" for="model-select">从可用模型列表选择</label>
+        <select class="select model-select" id="model-select" data-model-select aria-describedby="model-discovery-status" hidden></select>
+        <p class="small model-discovery-status" id="model-discovery-status" data-model-status role="status" aria-live="polite"></p>
+      </div>
+      {{ form.model.as_field_group }}
       <div>{{ form.enabled.as_field_group }}</div>
       <p class="small">关闭后仍可手动测试连接。</p>
       <p class="small" data-dirty-note hidden>有未保存修改。</p>

@@ -31,7 +31,7 @@ def unknown(request, **kwargs):
 
 
 def csrf_failure(request, reason=""):
-    if request.path_info.startswith("/retention/"):
+    if request.path_info.startswith(("/retention/", "/settings/models/")):
         return error("csrf_failed", "安全校验失败，请刷新页面后重试。", 403)
     return default_failure(request, reason=reason)
 

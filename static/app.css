@@ -568,6 +568,15 @@ a.skip-link { color: var(--primary-foreground); }
 .field .input, .field .select, .field .textarea { width: 100%; }
 textarea { resize: vertical; }
 .form-actions, .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.model-discovery { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.model-discovery-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.model-discovery-label { font-size: var(--text-sm); font-weight: 500; color: var(--foreground); }
+.model-discovery-hint { margin: 0; }
+.model-discovery .select { width: 100%; min-width: 0; max-width: 100%; }
+.model-discovery-status { margin: 0; overflow-wrap: anywhere; color: var(--muted-foreground); }
+.model-discovery-status:empty { display: none; }
+.model-discovery-status[data-state="error"] { color: var(--foreground); font-weight: 500; }
+.model-discovery-status[data-state="error"]::before { content: "! "; font-weight: 700; }
 .disclosure:not([open]) > :not(summary) { display: none; }
 .disclosure > summary { cursor: pointer; font-size: var(--text-sm); color: var(--foreground); font-weight: 500; list-style: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: var(--cl-fine) 0; }
 .disclosure > summary::before { content: "▸"; font-size: 10px; color: var(--muted-foreground); flex: 0 0 auto; }

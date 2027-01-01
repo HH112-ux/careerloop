@@ -47,7 +47,43 @@ class JobForm(TextForm):
     field_order = ["title", "company", "link", "text"]
 
 
-class ConfigForm(forms.ModelForm):
+def clean_base_url_value(value):
+    value = value.rstrip("/")
+    parsed = urlsplit(value)
+    try:
+        if parsed.port == 0:
+            raise ValueError
+    except ValueError:
+        raise forms.ValidationError("请填写有效的端口号。")
+    if (parsed.scheme not in ("http", "https") or parsed.username is not None
+            or parsed.query or parsed.fragment or "\\" in value):
+        raise forms.ValidationError("请使用 HTTP(S) 地址，不要包含凭据、参数或片段。")
+    if parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
+        raise forms.ValidationError("仅本机模型可使用 HTTP，其他服务请使用 HTTPS。")
+    return value
+
+
+def clean_api_key_value(key):
+    if key and (not key.isascii() or not key.isprintable()):
+        raise forms.ValidationError("请检查密钥格式。")
+    return key
+
+
+class ModelEndpointFormMixin:
+    def clean_base_url(self):
+        return clean_base_url_value(self.cleaned_data["base_url"])
+
+    def clean_api_key(self):
+        return clean_api_key_value(self.cleaned_data["api_key"])
+
+    def clean(self):
+        data = super().clean()
+        if data.get("clear_key") and data.get("api_key"):
+            raise forms.ValidationError("请只选择替换或清除密钥。")
+        return data
+
+
+class ConfigForm(ModelEndpointFormMixin, forms.ModelForm):
     base_url = forms.URLField(label="接口地址（Base URL）", assume_scheme="https", max_length=500,
                               help_text="包含版本路径，例如 http://127.0.0.1:11434/v1。云端请使用 HTTPS。")
     api_key = forms.CharField(label="API Key", required=False, max_length=4096,
@@ -57,34 +93,17 @@ class ConfigForm(forms.ModelForm):
     class Meta:
         model = ModelConfig
         fields = ["base_url", "model", "api_key", "clear_key", "enabled"]
-        help_texts = {"model": "填写服务提供的模型标识，例如 qwen3:8b。"}
-
-    def clean_base_url(self):
-        value = self.cleaned_data["base_url"].rstrip("/")
-        parsed = urlsplit(value)
-        try:
-            if parsed.port == 0:
-                raise ValueError
-        except ValueError:
-            raise forms.ValidationError("请填写有效的端口号。")
-        if (parsed.scheme not in ("http", "https") or parsed.username is not None
-                or parsed.query or parsed.fragment or "\\" in value):
-            raise forms.ValidationError("请使用 HTTP(S) 地址，不要包含凭据、参数或片段。")
-        if parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
-            raise forms.ValidationError("仅本机模型可使用 HTTP，其他服务请使用 HTTPS。")
-        return value
-
-    def clean_api_key(self):
-        key = self.cleaned_data["api_key"]
-        if key and (not key.isascii() or not key.isprintable()):
-            raise forms.ValidationError("请检查密钥格式。")
-        return key
+        help_texts = {"model": "可从列表选择，也可手动填写服务提供的模型标识，例如 qwen3:8b。"}
 
     def clean(self):
         data = super().clean()
-        if data.get("clear_key") and data.get("api_key"):
-            raise forms.ValidationError("请只选择替换或清除密钥。")
         if (self.instance.encrypted_key and "base_url" in self.changed_data
                 and not data.get("api_key") and not data.get("clear_key")):
             raise forms.ValidationError("更换接口地址时，请重新输入或清除密钥。")
         return data
+
+
+class ModelCatalogForm(ModelEndpointFormMixin, forms.Form):
+    base_url = forms.URLField(assume_scheme="https", max_length=500)
+    api_key = forms.CharField(required=False, max_length=4096)
+    clear_key = forms.BooleanField(required=False)
