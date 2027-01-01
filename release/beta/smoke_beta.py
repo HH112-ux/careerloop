@@ -64,6 +64,9 @@ def main():
 
     login_page, _ = fetch("login/")
     assert "登录 CareerLoop" in login_page
+    demo_preview, _ = fetch("demo/")
+    for marker in ("演示数据", "林舟"):
+        assert marker in demo_preview, f"anonymous demo missing marker: {marker}"
     token_match = re.search(
         r'name="csrfmiddlewaretoken" value="([^"]+)"', login_page
     )
@@ -137,7 +140,7 @@ def main():
 
     print(
         f"SMOKE_OK base={base} account={args.account} login=ok "
-        f"pages={len(pages) + detail_pages} static=3"
+        f"demo=ok pages={len(pages) + detail_pages} static=3"
     )
 
 

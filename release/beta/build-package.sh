@@ -3,50 +3,34 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 REF="${1:-HEAD}"
-VERSION="${BETA_VERSION:-careerloop-m8-internal-beta.1}"
+VERSION="${BETA_VERSION:-careerloop-m8-internal-beta.2}"
+TAG="${BETA_TAG:-${VERSION#careerloop-}}"
 OUT="${2:-$ROOT/.private/dist}"
 
-cd "$ROOT"
-COMMIT="$(git rev-parse "$REF^{commit}")"
-mkdir -p "$OUT"
-TMP="$(mktemp -d)"
-STAGE="$TMP/$VERSION"
-mkdir -p "$STAGE"
-git archive --format=tar "$REF" | tar -x -C "$STAGE"
-
-cp "$STAGE/release/beta/start-local.sh" "$STAGE/start-beta.sh"
-chmod +x "$STAGE/start-beta.sh" "$STAGE/release/beta/seed_beta.py" \
-  "$STAGE/release/beta/smoke_beta.py" "$STAGE/manage.py"
-cp "$STAGE/docs/14-m8-internal-beta.md" "$STAGE/INVITE.md"
-cat > "$STAGE/VERSION.txt" <<EOF
-version=$VERSION
-tag=m8-internal-beta.1
-commit=$COMMIT
-base=0a83c0a900b86d5f1da3809677033a13697cfeeb
-EOF
-
-if [[ "${WITH_WHEELS:-0}" == "1" ]]; then
-  mkdir -p "$STAGE/wheelhouse"
-  python3.12 -m pip download --only-binary=:all: \
-    -r "$STAGE/requirements.txt" -d "$STAGE/wheelhouse" >/dev/null
+PYTHON_BIN="${PYTHON:-}"
+if [[ -z "$PYTHON_BIN" ]]; then
+  for candidate in python3.12 python3; do
+    if command -v "$candidate" >/dev/null 2>&1 && \
+      "$candidate" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)' >/dev/null 2>&1; then
+      PYTHON_BIN="$candidate"
+      break
+    fi
+  done
 fi
-
-FORBIDDEN="$(find "$STAGE" \( \
-  -name '.git' -o -name '.private' -o -name '.env' -o -name '*.sqlite3*' \
-  -o -name '*.log' -o -name '*.pem' -o -name '*.key' -o -name '*.dump' \
-  -o -name 'snapshot' -o -type d -name 'evidence' \
-\) -print)"
-if [[ -n "$FORBIDDEN" ]]; then
-  printf '拒绝打包：发现禁止内容：\n%s\n' "$FORBIDDEN" >&2
+[[ -n "$PYTHON_BIN" ]] || {
+  printf '错误：打包需要 Python 3.12 或更高版本。\n' >&2
   exit 1
+}
+
+ARGS=(
+  --repo "$ROOT"
+  --ref "$REF"
+  --version "$VERSION"
+  --tag "$TAG"
+  --out "$OUT"
+)
+if [[ "${WITH_WHEELS:-0}" == "1" ]]; then
+  ARGS+=(--wheel-platforms "${BETA_WHEEL_PLATFORMS:-macos-arm64-cp312,windows-x64-cp312}")
 fi
 
-tar -C "$TMP" -czf "$OUT/$VERSION.tar.gz" "$VERSION"
-(cd "$TMP" && zip -qr "$OUT/$VERSION.zip" "$VERSION")
-(
-  cd "$OUT"
-  shasum -a 256 "$VERSION.tar.gz" "$VERSION.zip" > "$VERSION.sha256"
-)
-printf 'Built %s\n' "$OUT/$VERSION.tar.gz"
-printf 'Built %s\n' "$OUT/$VERSION.zip"
-cat "$OUT/$VERSION.sha256"
+exec "$PYTHON_BIN" "$ROOT/release/beta/build-package.py" "${ARGS[@]}"

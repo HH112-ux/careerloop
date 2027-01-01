@@ -1,0 +1,220 @@
+name: Beta Windows package verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to verify (package version is careerloop-<tag>)"
+        required: true
+        default: "m8-internal-beta.2"
+        type: string
+      asset_source:
+        description: "Download the published release ZIP or build a test ZIP from this ref"
+        required: true
+        default: "release"
+        type: choice
+        options:
+          - release
+          - source
+
+permissions:
+  contents: read
+
+jobs:
+  windows-package:
+    name: windows-latest / ${{ matrix.entry }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        entry:
+          - cmd
+          - powershell
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      PACKAGE_VERSION: careerloop-${{ inputs.release_tag }}
+      ASSET_SOURCE: ${{ inputs.asset_source }}
+      ENTRY: ${{ matrix.entry }}
+      GH_TOKEN: ${{ github.token }}
+      BETA_PORT: "18931"
+    steps:
+      - name: Check out workflow commit
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12 x64
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          architecture: "x64"
+
+      - name: Inspect Windows Python
+        shell: pwsh
+        run: |
+          python --version
+          python -c "import struct,sys; print(sys.executable); print(sys.version); print(str(struct.calcsize('P') * 8) + '-bit')"
+          if (Get-Command py -ErrorAction SilentlyContinue) {
+            py -0p
+          } else {
+            Write-Host "py launcher is not on PATH; start-beta.cmd will use the python 3.12 fallback."
+          }
+
+      - name: Download and verify published release ZIP
+        if: inputs.asset_source == 'release'
+        shell: pwsh
+        run: |
+          $assetDir = Join-Path $env:RUNNER_TEMP "release-assets"
+          New-Item -ItemType Directory -Force -Path $assetDir | Out-Null
+          gh release download "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" --pattern "$env:PACKAGE_VERSION.zip" --pattern "$env:PACKAGE_VERSION.sha256" --dir $assetDir
+          if ($LASTEXITCODE -ne 0) { throw "gh release download failed" }
+
+          $zipPath = Join-Path $assetDir "$env:PACKAGE_VERSION.zip"
+          $checksumPath = Join-Path $assetDir "$env:PACKAGE_VERSION.sha256"
+          $line = Get-Content -LiteralPath $checksumPath -Encoding UTF8 | Where-Object { $_ -match [regex]::Escape("$env:PACKAGE_VERSION.zip") } | Select-Object -First 1
+          if (-not $line) { throw "ZIP checksum entry not found" }
+          $expected = ($line -split '\s+')[0].ToLowerInvariant()
+          $actual = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "SHA256 mismatch: expected $expected, got $actual" }
+          Write-Host "Release ZIP SHA256 verified: $actual"
+
+          $packageParent = Join-Path $env:RUNNER_TEMP "package"
+          New-Item -ItemType Directory -Force -Path $packageParent | Out-Null
+          Expand-Archive -LiteralPath $zipPath -DestinationPath $packageParent -Force
+
+      - name: Build source test ZIP with Windows wheelhouse
+        if: inputs.asset_source == 'source'
+        shell: pwsh
+        run: |
+          $outDir = Join-Path $env:RUNNER_TEMP "source-dist"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          python release\beta\build-package.py --ref "$env:GITHUB_SHA" --version "$env:PACKAGE_VERSION" --tag "$env:RELEASE_TAG" --out $outDir --wheel-platforms windows-x64-cp312
+          if ($LASTEXITCODE -ne 0) { throw "Source package build failed" }
+
+          $zipPath = Join-Path $outDir "$env:PACKAGE_VERSION.zip"
+          $checksumPath = Join-Path $outDir "$env:PACKAGE_VERSION.sha256"
+          $line = Get-Content -LiteralPath $checksumPath -Encoding UTF8 | Where-Object { $_ -match [regex]::Escape("$env:PACKAGE_VERSION.zip") } | Select-Object -First 1
+          if (-not $line) { throw "ZIP checksum entry not found" }
+          $expected = ($line -split '\s+')[0].ToLowerInvariant()
+          $actual = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "SHA256 mismatch: expected $expected, got $actual" }
+          Write-Host "Source ZIP SHA256 verified: $actual"
+
+          $packageParent = Join-Path $env:RUNNER_TEMP "package"
+          New-Item -ItemType Directory -Force -Path $packageParent | Out-Null
+          Expand-Archive -LiteralPath $zipPath -DestinationPath $packageParent -Force
+
+      - name: Launch package and run beta smoke check
+        shell: pwsh
+        env:
+          PIP_NO_INDEX: "1"
+          PIP_DISABLE_PIP_VERSION_CHECK: "1"
+        run: |
+          $packageRoot = Join-Path $env:RUNNER_TEMP "package\$env:PACKAGE_VERSION"
+          if (-not (Test-Path -LiteralPath (Join-Path $packageRoot "start-beta.py") -PathType Leaf)) {
+            throw "Extracted package root is missing start-beta.py"
+          }
+
+          $stdoutLog = Join-Path $env:RUNNER_TEMP "launcher.stdout.log"
+          $stderrLog = Join-Path $env:RUNNER_TEMP "launcher.stderr.log"
+          $credentialsPath = Join-Path $packageRoot ".private\beta-credentials.txt"
+          $baseUrl = "http://127.0.0.1:18931"
+          $loginUrl = "$baseUrl/login/"
+          $process = $null
+
+          try {
+            if ($env:ENTRY -eq "cmd") {
+              $process = Start-Process -FilePath "cmd.exe" -ArgumentList "/d /c start-beta.cmd" -WorkingDirectory $packageRoot -PassThru -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog
+            } else {
+              $process = Start-Process -FilePath "powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File .\start-beta.ps1" -WorkingDirectory $packageRoot -PassThru -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog
+            }
+            Write-Host "Started $env:ENTRY entry, PID $($process.Id)"
+
+            $deadline = (Get-Date).AddMinutes(12)
+            $ready = $false
+            while ((Get-Date) -lt $deadline) {
+              if ($process.HasExited) {
+                throw "Launcher exited early with code $($process.ExitCode)"
+              }
+              if (Test-Path -LiteralPath $credentialsPath) {
+                try {
+                  $response = Invoke-WebRequest -Uri $loginUrl -UseBasicParsing -TimeoutSec 5
+                  if ($response.StatusCode -eq 200) {
+                    $ready = $true
+                    break
+                  }
+                } catch {
+                }
+              }
+              Start-Sleep -Seconds 2
+            }
+            if (-not $ready) {
+              throw "Launcher did not serve the login page within 12 minutes"
+            }
+
+            $credentials = @{}
+            Get-Content -LiteralPath $credentialsPath -Encoding UTF8 | ForEach-Object {
+              if ($_ -match "^([^=]+)=(.*)$") {
+                $credentials[$Matches[1].Trim()] = $Matches[2]
+              }
+            }
+            $account = $credentials["BETA_ACCOUNT"]
+            $password = $credentials["BETA_PASSWORD"]
+            if (-not $account -or -not $password) {
+              throw "Generated credentials file is missing account or password"
+            }
+
+            $smokeScript = Join-Path $packageRoot "release\beta\smoke_beta.py"
+            $smokeOutput = & python $smokeScript --base-url $baseUrl --account $account --password $password 2>&1
+            $smokeExit = $LASTEXITCODE
+            $smokeText = ($smokeOutput | Out-String).Trim()
+            Write-Host $smokeText
+            if ($smokeExit -ne 0 -or $smokeText -notmatch "SMOKE_OK") {
+              throw "Window smoke check failed with exit code $smokeExit"
+            }
+          } catch {
+            Write-Host "Launcher stdout:"
+            if (Test-Path -LiteralPath $stdoutLog) {
+              Get-Content -LiteralPath $stdoutLog -Encoding UTF8 | ForEach-Object { Write-Host $_ }
+            }
+            Write-Host "Launcher stderr tail:"
+            if (Test-Path -LiteralPath $stderrLog) {
+              Get-Content -LiteralPath $stderrLog -Encoding UTF8 -Tail 80 | ForEach-Object { Write-Host $_ }
+            }
+            throw
+          } finally {
+            if ($null -ne $process -and -not $process.HasExited) {
+              & taskkill.exe /PID $process.Id /T /F | Out-Null
+              Start-Sleep -Seconds 1
+            }
+          }
+
+          $stdoutText = Get-Content -LiteralPath $stdoutLog -Raw -Encoding UTF8
+          if ($stdoutText -notmatch "已使用内置离线依赖安装完成（windows-x64-cp312）") {
+            throw "The launcher did not install dependencies from the Windows offline wheelhouse"
+          }
+          if ($stdoutText -notmatch "CareerLoop M8 内测包已启动") {
+            throw "Launcher readiness banner was not found in stdout"
+          }
+          if (-not $stdoutText.Contains($password)) {
+            throw "Launcher did not print the generated test password"
+          }
+
+          $requiredFiles = @(
+            ".venv\Scripts\python.exe",
+            ".private\db.sqlite3",
+            ".private\beta-credentials.txt",
+            ".private\DJANGO_SECRET_KEY",
+            ".private\MODEL_ENCRYPTION_KEY"
+          )
+          foreach ($relativePath in $requiredFiles) {
+            $fullPath = Join-Path $packageRoot $relativePath
+            if (-not (Test-Path -LiteralPath $fullPath)) {
+              throw "Expected runtime file was not created: $relativePath"
+            }
+          }
+
+          $versionText = Get-Content -LiteralPath (Join-Path $packageRoot "VERSION.txt") -Raw -Encoding UTF8
+          if ($versionText -notmatch "version=$([regex]::Escape($env:PACKAGE_VERSION))") {
+            throw "VERSION.txt does not contain the expected beta.2 version"
+          }
+
+          Write-Host "WINDOWS_BETA_OK entry=$env:ENTRY version=$env:PACKAGE_VERSION smoke=ok offline_wheelhouse=ok"
