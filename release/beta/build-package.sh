@@ -25,6 +25,12 @@ commit=$COMMIT
 base=0a83c0a900b86d5f1da3809677033a13697cfeeb
 EOF
 
+if [[ "${WITH_WHEELS:-0}" == "1" ]]; then
+  mkdir -p "$STAGE/wheelhouse"
+  python3.12 -m pip download --only-binary=:all: \
+    -r "$STAGE/requirements.txt" -d "$STAGE/wheelhouse" >/dev/null
+fi
+
 FORBIDDEN="$(find "$STAGE" \( \
   -name '.git' -o -name '.private' -o -name '.env' -o -name '*.sqlite3*' \
   -o -name '*.log' -o -name '*.pem' -o -name '*.key' -o -name '*.dump' \

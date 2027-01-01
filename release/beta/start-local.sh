@@ -42,8 +42,9 @@ install_requirements() {
 }
 
 if ! .venv/bin/python -c 'import django, cryptography, pdfplumber, pypdf, apscheduler, truststore, playwright, fontTools' >/dev/null 2>&1; then
-  if [[ -d wheelhouse ]]; then
-    install_requirements --no-index --find-links wheelhouse -r requirements.txt
+  if [[ -d wheelhouse ]] && \
+    install_requirements --no-index --find-links wheelhouse -r requirements.txt; then
+    :
   else
     install_requirements -r requirements.txt
   fi
