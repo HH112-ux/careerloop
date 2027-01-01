@@ -347,12 +347,24 @@ if (conditions) {
   var idleLabel = button.textContent;
   var busy = false;
   var hasModels = false;
+  var modelsBase = "";
   var unsafeChars = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
 
   function setStatus(message, isError) {
     status.textContent = message || "";
     if (isError) status.setAttribute("data-state", "error");
     else status.removeAttribute("data-state");
+  }
+
+  function normalizeBase(value) {
+    return value.trim().replace(/\/+$/, "");
+  }
+
+  function clearModels() {
+    select.replaceChildren();
+    select.hidden = true;
+    hasModels = false;
+    modelsBase = "";
   }
 
   function cleanModels(raw) {
@@ -378,9 +390,10 @@ if (conditions) {
     return option;
   }
 
-  function renderModels(rawModels) {
+  function renderModels(rawModels, requestedBase) {
     var models = cleanModels(rawModels);
     if (!models.length) {
+      clearModels();
       setStatus("未获取到可用模型，请检查接口地址或权限，或直接在“模型名称”中手动填写。", true);
       return;
     }
@@ -400,6 +413,7 @@ if (conditions) {
     select.replaceChildren(fragment);
     select.hidden = false;
     hasModels = true;
+    modelsBase = normalizeBase(requestedBase || "");
     if (!current) {
       setStatus("已获取 " + models.length + " 个模型，请从下拉列表选择。");
     } else if (includesCurrent) {
@@ -435,6 +449,12 @@ if (conditions) {
       if (option.value === value) matched = true;
     });
     select.value = matched ? value : "";
+  });
+
+  baseUrl.addEventListener("input", function () {
+    if (hasModels && normalizeBase(baseUrl.value) !== modelsBase) {
+      clearModels();
+    }
   });
 
   function finish() {
@@ -503,13 +523,24 @@ if (conditions) {
         return { ok: response.ok, status: response.status, data: data };
       });
     }).then(function (result) {
-      if (result.ok && result.data && Array.isArray(result.data.models)) {
-        renderModels(result.data.models);
+      if (normalizeBase(baseUrl.value) !== normalizeBase(base)) {
+        clearModels();
+        setStatus("接口地址已更改，请重新获取模型列表。", true);
         return;
       }
+      if (result.ok && result.data && Array.isArray(result.data.models)) {
+        renderModels(result.data.models, base);
+        return;
+      }
+      clearModels();
       setStatus(errorMessage(result.data, result.status), true);
     }).catch(function () {
-      setStatus("无法获取模型列表，请检查网络或服务状态，也可手动填写模型名称。", true);
+      clearModels();
+      if (normalizeBase(baseUrl.value) !== normalizeBase(base)) {
+        setStatus("接口地址已更改，请重新获取模型列表。", true);
+      } else {
+        setStatus("无法获取模型列表，请检查网络或服务状态，也可手动填写模型名称。", true);
+      }
     }).then(finish, finish);
   }
 
