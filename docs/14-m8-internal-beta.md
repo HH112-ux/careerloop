@@ -1,16 +1,26 @@
-# CareerLoop M8 内测说明（`careerloop-m8-internal-beta.3`）
+# CareerLoop M8 内测说明（`careerloop-m8-internal-beta.4`）
 
 **状态：内测候选，不是正式发布。** 本文面向由 Owner 邀请的内测者；请只使用合成资料，不要录入真实简历、联系方式、账号密码或生产密钥。
 
-> **重要：请勿使用 `m8-internal-beta.2`。** beta.2 的正式 Windows ZIP 在离线复测中缺少 Windows 条件依赖 `tzdata`（GitHub Actions run `53096331137`），该版本已由 `m8-internal-beta.3` 取代并保留作失败记录。请只下载 beta.3 资产。
+> **重要：请只下载 `m8-internal-beta.4`。**
+>
+> - `m8-internal-beta.3` 已由 beta.4 取代：其标签和资产保持原样作为历史记录，但不包含动态模型列表、服务端 `/settings/models/` 安全检查、reasoning-only 连接判定与 `max_tokens=32` 等本版修复。
+> - **请勿使用 `m8-internal-beta.2`。** 其正式 Windows ZIP 离线复测缺少 Windows 条件依赖 `tzdata`，该版本已停用并保留作失败记录。
+> - `m8-internal-beta.1` 仅作历史记录保留，同样不再用于内测。
 
 ## 版本与来源
 
-- 版本标识：`careerloop-m8-internal-beta.3`，Git 标签 `m8-internal-beta.3`。
-- 预发布页：<https://github.com/HH112-ux/careerloop/releases/tag/m8-internal-beta.3>。
-- 分支：`HH112-ux/careerloop-beta`。发布提交和 GitHub 预发布见标签 `m8-internal-beta.3`。
-- 来源：`HH112-ux/careerloop` 主线 `0a83c0a900b86d5f1da3809677033a13697cfeeb` + `relcopy93` 候选 + CLAIM v7 候选（`docs/13-m8-local-model.md`、`rewriting/analysis.py`、`rewriting/tests.py` 三处相对差异）。
-- 本次 beta.3 只修复内测 Windows 离线轮子闭包（显式纳入并校验 `tzdata`）并更新启动器、打包/验证脚本、说明和版本标识，不改变产品核心逻辑，也不合并 `main`。`m8-internal-beta.1` 标签和资产保持原样、不可变；`m8-internal-beta.2` 保留为失败记录，不再用于内测。
+- 版本标识：`careerloop-m8-internal-beta.4`，Git 标签 `m8-internal-beta.4`。
+- 预发布页：<https://github.com/HH112-ux/careerloop/releases/tag/m8-internal-beta.4>。
+- 分支：`HH112-ux/careerloop-beta`。本次发布提交、标签和带校验和的正式资产保存在 GitHub 预发布页；包内 `VERSION.txt` 记录版本、标签、提交 SHA 与基线。
+- 来源：主线基线 `0a83c0a900b86d5f1da3809677033a13697cfeeb` + 既有内测整合（`relcopy93`、CLAIM v7、跨平台离线包）+ 动态模型发现与连接探测修复（`fa5f404` 的产品文件，不包含其 README 改动）+ beta.4 自有版本、说明与验证更新。
+- 历史版本：`m8-internal-beta.1`、`m8-internal-beta.2`、`m8-internal-beta.3` 的标签与资产保持原样、不可变；beta.4 不合并 `main`，也不修改公开 `main` 文档。
+- 本次版本更新范围：
+  - **动态模型选择**：在“模型与授权/模型设置”页填写 Base URL 与可选 API Key 后，可点击“获取模型列表”，从 `GET {base_url}/models` 返回的模型 ID 下拉选择，也可继续手动填写模型名称。列表失败、为空或超时会给出脱敏提示，不阻止手动保存。
+  - **服务端安全边界**：列表请求由同源 `POST /settings/models/` 发起并要求登录会话与 CSRF；只读取当前登录用户自己的模型配置。已保存的加密 API Key 仅在提交的接口地址与已保存地址一致时复用；更换接口地址必须重新输入对应 Key 或勾选清除，旧 Key 不会发往新地址，也不会因“获取列表”而写入或改动配置。仅允许 `https://` 与回环地址 `http://`；连接前校验解析结果并阻止远端私有/回环/组播地址，不跟随重定向，超时 12 秒，模型列表响应上限 256 KiB，最多返回 500 个模型 ID。错误响应只包含服务端固定说明与 HTTP 状态，不回传上游响应原文或密钥；目标模型 ID 中若出现当前密钥也会过滤。
+  - **下拉渲染与回退**：前端使用 `textContent`/DOM 选项创建模型项，过滤控制字符与双向控制字符并限制长度，不把上游内容当作 HTML 插入；手动“模型名称”输入始终保留。重新获取失败、返回空列表或更换 Base URL 时会清空过期的下拉选项，同时保留当前手动输入。
+  - **DeepSeek 连接探测修复**：`保存并测试连接` 对 `POST {base_url}/chat/completions` 发送固定的 `Hi` 与 `max_tokens=32`，规范化 Base URL 末尾斜杠；接受普通 `content`、reasoning-only 的 `reasoning_content` 以及 `tool_calls`/`function_call` 响应；401/403/400/402/404/429/5xx 均返回脱敏且可操作的排查提示。HTTPS 连接使用正确默认端口、TLS 证书校验与 SNI，并保留正确 `Host` 头。
+  - **离线包延续**：保留 beta.3 的 Windows x64 CPython 3.12 离线轮子闭包（24 个 wheel，显式包含 `tzdata==2026.6`）和 macOS arm64 CPython 3.12 离线轮子路径，以及跨平台启动器、独立 `.venv`、SQLite 与合成数据。
 
 ## 进入方式
 
@@ -25,11 +35,11 @@ Owner 会私下提供一次性 HTTPS 地址、入口口令和合成测试账号�
 
 ### 自包含内测包（macOS / Linux / Windows）
 
-请只下载以下 beta.3 资产及其校验文件：
+请只下载以下 beta.4 资产及其校验文件：
 
-- `careerloop-m8-internal-beta.3.tar.gz`
-- `careerloop-m8-internal-beta.3.zip`
-- `careerloop-m8-internal-beta.3.sha256`
+- `careerloop-m8-internal-beta.4.tar.gz`
+- `careerloop-m8-internal-beta.4.zip`
+- `careerloop-m8-internal-beta.4.sha256`
 
 内测包包含跨平台 Python 启动器 `start-beta.py` 与各平台入口：
 
@@ -52,18 +62,18 @@ py -3.12 --version
 在 PowerShell 中解压并从解压目录启动：
 
 ```powershell
-Expand-Archive -LiteralPath .\careerloop-m8-internal-beta.3.zip -DestinationPath .
-Set-Location .\careerloop-m8-internal-beta.3
+Expand-Archive -LiteralPath .\careerloop-m8-internal-beta.4.zip -DestinationPath .
+Set-Location .\careerloop-m8-internal-beta.4
 .\start-beta.cmd
 ```
 
-如果使用 cmd.exe：先用资源管理器解压 ZIP，进入 `careerloop-m8-internal-beta.3` 文件夹，在地址栏输入 `cmd` 回车，然后执行：
+如果使用 cmd.exe：先用资源管理器解压 ZIP，进入 `careerloop-m8-internal-beta.4` 文件夹，在地址栏输入 `cmd` 回车，然后执行：
 
 ```bat
 start-beta.cmd
 ```
 
-在其他目录使用 cmd 时，先切换到解压目录，例如 `cd /d "<解压目录>\careerloop-m8-internal-beta.3"`，再执行 `start-beta.cmd`。如需直接验证 PowerShell 包装脚本（绕过执行策略限制）：
+在其他目录使用 cmd 时，先切换到解压目录，例如 `cd /d "<解压目录>\careerloop-m8-internal-beta.4"`，再执行 `start-beta.cmd`。如需直接验证 PowerShell 包装脚本（绕过执行策略限制）：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\start-beta.ps1
@@ -85,8 +95,8 @@ Python 3.12 x64 不必联网即可完成依赖安装（Windows 轮子已随包�
 需要 Python 3.12 或更高版本；macOS arm64 搭配 CPython 3.12 时可使用包内离线轮子。解压后执行：
 
 ```sh
-tar -xzf careerloop-m8-internal-beta.3.tar.gz
-cd careerloop-m8-internal-beta.3
+tar -xzf careerloop-m8-internal-beta.4.tar.gz
+cd careerloop-m8-internal-beta.4
 ./start-beta.sh
 ```
 
@@ -101,47 +111,51 @@ cd careerloop-m8-internal-beta.3
 ## 建议体验步骤
 
 1. 进入入口并登录合成账号，确认工作台显示预置简历、岗位和已确认事实；也可以先直接打开 `/demo/` 核对演示页。
-2. 依次打开“简历初稿”“经历档案”“目标岗位 JD”“自动找岗”“岗位匹配”“按岗改写”“版本与终审”“模型与授权”“数据与隐私”，核对导航和页面基本样式。
-3. 打开 `/demo/` 体验六步流程及异常演练；演示数据不写入真实账户。
-4. 如需体验模型能力，在“模型与授权”填写自己的 OpenAI 兼容 API。临时 HTTPS 实例由服务器端调用模型地址，因此无法访问内测者本机的 Ollama；要在本机使用 Ollama，请运行自包含内测包，并填写 `http://127.0.0.1:11434/v1`（模型名以本机实际安装为准）。
-5. 只使用合成或故意虚构的材料做操作；完成后把问题和反馈交给 Owner。
+2. 打开“模型与授权/模型设置”，填写兼容 OpenAI 的 Base URL 与可选 API Key，点击“获取模型列表”：
+   - 列表成功时从下拉框选择实际模型；下拉框不会覆盖仍可手动编辑的“模型名称”输入。
+   - 服务不提供 `/models`、返回错误或超时时，可按提示直接在“模型名称”中手动填写。
+   - 已保存密钥时，只有 Base URL 不变才会复用该密钥；修改接口地址时必须重新输入新地址对应的 Key，或勾选清除已保存的密钥。
+   - 点击“保存并测试连接”会发送固定的 `Hi` 与 `max_tokens=32`，可能产生少量费用；reasoning-only 响应也视为连接成功。测试响应不会回显 API Key 或上游原始错误正文。
+   - 本机自包含包可连接本机服务，例如 `http://127.0.0.1:11434/v1`（模型名以实际安装为准）；云端服务请使用 `https://`。临时远端 HTTPS 实例由服务器端出站，不能访问内测者本机的 Ollama。
+3. 依次打开“简历初稿”“经历档案”“目标岗位 JD”“自动找岗”“岗位匹配”“按岗改写”“版本与终审”“数据与隐私”，核对导航和页面基本样式。
+4. 打开 `/demo/` 体验六步流程及异常演练；演示数据不写入真实账户。
+5. 只使用合成或故意虚构的材料、合成 API Key 或本机假服务做操作；不要在内测入口填入真实服务密钥。完成后把问题和反馈交给 Owner。
 
 ## 故障排查
 
 - **找不到 Python 3.12 或入口直接退出**：运行 `py -3.12 --version`；若仍提示找不到，重新运行 python.org 的 Python 3.12 x64 安装程序并勾选 Python Launcher / 将 Python 加入 PATH。也可用 `python -c "import struct,sys; print(sys.version, struct.calcsize('P') * 8)"` 确认显示 3.12 与 64。本内测不需要 WSL，不要用 Microsoft Store 的占位别名代替正式 Python。
 - **PowerShell 拒绝运行 `start-beta.ps1`**：直接使用 `start-beta.cmd`（不受 PowerShell 执行策略限制），或执行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\start-beta.ps1`。
-- **离线安装失败或提示缺少 wheel**：确认 Python 为 CPython 3.12 Windows x64，且 `wheelhouse\windows-x64-cp312\` 未被删除；不要设置 `PIP_NO_INDEX=1`，除非是在做离线验证。beta.2 曾因该目录漏掉 `tzdata; sys_platform == "win32"` 在离线环境失败，beta.3 已修复；若下载到 beta.2 请改下 beta.3。在线回退需能访问 `https://pypi.org/simple/`，必要时配置 `HTTP_PROXY`/`HTTPS_PROXY`。
+- **获取模型列表失败**：优先检查 Base URL 是否包含正确版本路径（例如 `https://api.deepseek.com` 或 `https://api.deepseek.com/v1`）、Key 是否有模型权限、服务是否实现 OpenAI 的 `GET /models`。列表不可用不影响在“模型名称”手动填写后保存并测试。更换 Base URL 后如提示需要密钥，请重新输入或勾选清除旧的已保存密钥；旧密钥不会被发送到新地址。HTTPS 私有局域网地址与公网明文 HTTP 地址会被拒绝。
+- **离线安装失败或提示缺少 wheel**：确认 Python 为 CPython 3.12 Windows x64，且 `wheelhouse\windows-x64-cp312\` 未被删除；不要设置 `PIP_NO_INDEX=1`，除非是在做离线验证。beta.2 曾因该目录漏掉 `tzdata` 在离线环境失败，beta.3 已修复并延续到 beta.4；若下载到旧版本请改用 beta.4。在线回退需能访问 `https://pypi.org/simple/`，必要时配置 `HTTP_PROXY`/`HTTPS_PROXY`。
 - **检测到不完整或来自其他系统的 `.venv`**：删除解压目录下的 `.venv` 后重新运行；这会重新安装依赖，但不会删除 `.private` 中的本地数据。不要把其他电脑或操作系统的 `.venv` 复制进内测包。
 - **端口或停止问题**：默认从 `127.0.0.1:18901` 开始尝试 18901–18940；按 `Ctrl+C` 停止，cmd 询问 `Terminate batch job (Y/N)?` 时输入 `Y`。若 Windows 防火墙或杀毒软件拦截本机 Python，允许本地回环访问或换用受控目录重试。
-- **验证包完整性**：使用 PowerShell `Get-FileHash .\careerloop-m8-internal-beta.3.zip -Algorithm SHA256` 与 `careerloop-m8-internal-beta.3.sha256` 中对应行比对。
+- **验证包完整性**：使用 PowerShell `Get-FileHash .\careerloop-m8-internal-beta.4.zip -Algorithm SHA256` 与 `careerloop-m8-internal-beta.4.sha256` 中对应行比对；macOS 可用 `shasum -a 256 -c careerloop-m8-internal-beta.4.sha256`。
 
 ## 已实测与未实测范围
 
-### 已实测
+### 已实测（发布前定向验证与正式资产复核）
 
-- **macOS arm64 正式资产**：解压 `careerloop-m8-internal-beta.3.tar.gz` 与 `.zip` 后在全新目录运行 `./start-beta.sh` / `start-beta.py`，在禁用 pip 索引与缓存的条件下验证独立 `.venv`、内置 macOS arm64 轮子、SQLite 迁移、合成数据、随机密码写入与打印、服务启动和 `Ctrl+C` 退出；`smoke_beta.py` 检查登录页、匿名 `/demo/`、登录后 14 个主流程/详情页面、静态资源和匿名访问保护。
-- **Windows x64 正式资产**：工作流 `.github/workflows/beta-windows-verify.yml` 在 `windows-latest` 上从已发布的 beta.3 ZIP 下载并校验 SHA-256，确认 `wheelhouse\windows-x64-cp312\` 含 `tzdata`，再分别实际通过 `cmd.exe` 的 `start-beta.cmd` 与 Windows PowerShell 的 `start-beta.ps1` 启动内测包；强制离线模式（`PIP_NO_INDEX=1`）验证独立 `.venv`、SQLite 迁移、合成数据、凭据生成/打印以及登录页、匿名演示页、关键页面和静态资源冒烟。具体运行链接与结果记录在 GitHub beta.3 预发布说明中。
-- **依赖闭包与包审计**：审查 `requirements.txt` 基础运行时依赖元数据，Windows 条件运行时依赖为 `tzdata`（来自 Django、psycopg 与 tzlocal），beta.3 的 Windows wheelhouse 显式包含并校验 `tzdata==2026.6`。发布前扫描确认不含仓库 `.private/`、本地 `.venv/`、SQLite/日志/密钥文件、本机绝对路径或已知本地密钥；校验和文件覆盖 `.tar.gz` 与 `.zip`。
+- **新增与相关回归测试**：在合成密钥与 SQLite 内存测试库下运行新增 `workspace.tests`、既有本机 Qwen 路径与连接回归测试（`matching.test_local_qwen`、`matching.test_local_wait` 等），覆盖 `/models` 当前用户隔离、POST+登录+CSRF、无 Key 请求不带 Authorization、改址不复用/不发送旧 Key、重定向不跟随、协议与私网限制、响应上限、超时脱敏、HTTPS Host/SNI 与 `max_tokens=32`/reasoning-only 解析。所有上游均由本机假 OpenAI 服务提供，未访问公网模型服务。
+- **macOS arm64 正式资产**：在全新目录解压发布的 `careerloop-m8-internal-beta.4.tar.gz` 与 `.zip`，校验 SHA-256 后设置 `PIP_NO_INDEX=1` 使用包内 `macos-arm64-cp312` 轮子离线创建独立 `.venv`、迁移 SQLite、写入合成资料、启动并执行 `smoke_beta.py`，确认设置页包含“获取模型列表”控件（`data-discover-models`、`data-model-select`），并以 `Ctrl+C`/SIGINT 干净停止。另以真实 Chromium 正常表单连接本机假 OpenAI 服务，验证填写 Base URL/合成 API Key→获取列表→下拉选择→保存并测试，以及用户隔离、无 Key 请求和改址不发旧 Key。具体结果与正式资产 SHA-256 记录在 GitHub `m8-internal-beta.4` 预发布说明。
+- **Windows x64 正式资产**：发布后由 GitHub Actions 工作流 `.github/workflows/beta-windows-verify.yml` 在 `windows-latest`（Windows Server x64 + Python 3.12 x64）从 `m8-internal-beta.4` 预发布下载正式 ZIP 与校验文件，核对 SHA-256、确认 `wheelhouse\windows-x64-cp312\` 含 `tzdata`，设置 `PIP_NO_INDEX=1`，分别通过 `cmd.exe` 的 `start-beta.cmd` 与 Windows PowerShell 的 `start-beta.ps1` 验证离线安装、SQLite 迁移、合成数据、凭据生成/打印、服务启动与页面/控件冒烟。运行链接与结果记录在 GitHub `m8-internal-beta.4` 预发布说明。
+- **依赖闭包与包审计**：Windows wheelhouse 为 24 个 wheel（显式包含 `tzdata==2026.6`），macOS arm64 wheelhouse 为 23 个 wheel；打包脚本扫描确认发布包不含仓库 `.private/`、本地 `.venv/`、SQLite/日志/私钥文件、本机绝对路径或已知本地密钥；校验和文件覆盖 `.tar.gz` 与 `.zip`。`start-beta.cmd`/`start-beta.ps1` 为 CRLF，Python 与 shell 脚本为 LF；`VERSION.txt` 与版本/标签/提交一致。
 
 ### 未实测与限制
 
-- Windows 验证运行于 GitHub Actions 的 `windows-latest` x64 Windows Server 环境，**未在实体 Windows 10/11 桌面、中文/其他区域设置、杀毒软件或 Windows 防火墙弹窗环境中人工实测**；Windows 10/11 的命令与 PowerShell 路径依据标准 CPython 3.12 x64 行为提供。
-- 未实测 Windows 32 位、ARM64、Python 3.13 或其他 Python 发行版，也未在 Windows 上单独验证 PyPI 在线回退路径（Windows 主路径使用随包离线轮子并在 CI 中强制离线）。
-- **CLAIM v7 尚未独立验收。** 本次仅完成启动、登录、演示/主页面与静态资源的冒烟；没有重跑严格独立验收，也没有做全量回归。
-- **改写至 PDF 的端到端验收未通过。** 既有 `relcopy93` 独立验收中，一次实发本机改写把“改进”命中原主张校验后降级为待核提示，没有可审核提案，也没有完成真实终审或 PDF 下载；许可已耗尽，本内测未重发。
-- **真实本机模型质量未保证。** 本机 Qwen 的改写、匹配仅覆盖历史合成样本和热缓存，冷启动、长 JD、其他模型和负载下表现未验证。临时 HTTPS 实例不共享 Owner 的 Ollama、API 地址或密钥。
-- **终审与 PDF 仍属未尽验证路径。** 需要另行准备 Chromium 和 Noto Sans SC 字体；本内测包没有预置这些环境，也不承诺本次可直接导出中文 PDF。
-- **留存、删除、归档与恢复未做全面验收。** 临时实例只适合合成资料体验，不应作为长期存储或生产服务。
-- **自动找岗真实来源未验证。** JobSearch、实习僧、BOSS 等来源的许可、登录态、可用性与稳定性仍未确认；本内测不触发对外公告或真实来源授权。
-- **临时入口是短时受控体验环境。** 使用开发服务器、SQLite 和临时隧道，无生产级 SLA、备份或高可用；外层 Basic 鉴权加账户登录只是基础访问控制。
+- **未使用 Caspian 的真实 DeepSeek API Key 实发请求**，也未向真实 DeepSeek 或其他公网模型服务发起外联；连接探测与模型列表仅由本机假 OpenAI 服务和合成密钥验证。真实服务的配额、账号权限、模型名称变化和网络环境需内测者自行用自己的配置核对。
+- **未在实体 Windows 10/11 桌面人工实测**：Windows 验证运行于 GitHub Actions 的 `windows-latest` x64 Windows Server 环境，未覆盖中文/其他区域设置、实体桌面浏览器、杀毒软件或 Windows 防火墙弹窗；Windows 10/11 命令与 PowerShell 路径依据标准 CPython 3.12 x64 行为提供。未实测 Windows 32 位、ARM64、Python 3.13 或其他 Python 发行版，也未在 Windows 上单独验证 PyPI 在线回退路径。
+- **HTTPS Host/SNI 与证书校验**由代码审阅和自动化测试的 socket/上下文断言验证，未连接公网真实 TLS 服务实发；模型列表或探测的 12 秒超时为连接/TLS/读写单次阻塞超时，不是覆盖慢 DNS 解析或逐字节慢速响应的硬总时限。模型列表接口也不保证所有 OpenAI 兼容服务都提供，因此界面始终保留手动填写模型名称的回退路径。
+- **既有内测未尽路径**：CLAIM v7 尚未独立验收；改写至 PDF 的端到端验收未通过，Chromium 与中文字体不随包提供；真实本机模型质量、冷启动、长 JD、自动找岗真实来源、留存/删除/归档与恢复未做全面验收。本版本只适合合成资料和短时体验，不提供生产级 SLA、备份或安全加固。
+- **临时入口（若使用）是短时受控体验环境**。使用开发服务器、SQLite 和临时隧道，无生产级 SLA、备份或高可用；外层 Basic 鉴权加账户登录只是基础访问控制。
 
 ## 反馈方式
 
 请通过 Owner 招募你的私人渠道反馈，不要公开发布或联系外部测试者。反馈请附：
 
-- 版本标识 `careerloop-m8-internal-beta.3`（内测包另附 `VERSION.txt` 中的提交 SHA）以及运行平台（例如 Windows 11 x64 / Python 3.12.x）；
+- 版本标识 `careerloop-m8-internal-beta.4`（内测包另附 `VERSION.txt` 中的提交 SHA）以及运行平台（例如 Windows 11 x64 / Python 3.12.x）；
 - 页面路径、操作步骤、期望结果与实际结果；
-- 如方便，附脱敏截图或浏览器控制台报错。
+- 如方便，附脱敏截图或浏览器控制台报错；
+- 获取模型列表失败时，请说明错误提示与 Base URL 的域名/路径（不要发送 API Key）。
 
 **不要附真实简历、个人资料、API Key、Cookie 或完整服务器日志。**
 

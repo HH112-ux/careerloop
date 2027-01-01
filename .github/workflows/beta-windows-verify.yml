@@ -10,7 +10,7 @@ on:
       release_tag:
         description: "Release tag to verify (package version is careerloop-<tag>)"
         required: true
-        default: "m8-internal-beta.3"
+        default: "m8-internal-beta.4"
         type: string
       asset_source:
         description: "Auto-detect published release ZIP, or force release/source"
@@ -36,8 +36,8 @@ jobs:
           - cmd
           - powershell
     env:
-      RELEASE_TAG: ${{ inputs.release_tag || 'm8-internal-beta.3' }}
-      PACKAGE_VERSION: careerloop-${{ inputs.release_tag || 'm8-internal-beta.3' }}
+      RELEASE_TAG: ${{ inputs.release_tag || 'm8-internal-beta.4' }}
+      PACKAGE_VERSION: careerloop-${{ inputs.release_tag || 'm8-internal-beta.4' }}
       ASSET_SOURCE: ${{ inputs.asset_source || 'auto' }}
       ENTRY: ${{ matrix.entry }}
       GH_TOKEN: ${{ github.token }}

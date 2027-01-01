@@ -14,8 +14,8 @@ from pathlib import Path
 
 
 MIN_PYTHON = (3, 12)
-DEFAULT_VERSION = "careerloop-m8-internal-beta.3"
-DEFAULT_TAG = "m8-internal-beta.3"
+DEFAULT_VERSION = "careerloop-m8-internal-beta.4"
+DEFAULT_TAG = "m8-internal-beta.4"
 IMPORT_CHECK = (
     "import django, cryptography, pdfplumber, pypdf, apscheduler, "
     "truststore, playwright, fontTools"

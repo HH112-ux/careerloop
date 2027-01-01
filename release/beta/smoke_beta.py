@@ -98,7 +98,7 @@ def main():
         "rewrite/": ("按岗改写", "改写"),
         "rewrite/versions/": ("版本", "终审"),
         "discover/": ("找岗", "岗位"),
-        "settings/": ("模型", "OpenAI"),
+        "settings/": ("模型", "OpenAI", "获取模型列表", "data-discover-models", "data-model-select"),
         "account/": ("账户", "beta.tester"),
         "privacy/": ("数据与隐私", "隐私"),
         "demo/": ("演示数据", "林舟"),

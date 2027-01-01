@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 REF="${1:-HEAD}"
-VERSION="${BETA_VERSION:-careerloop-m8-internal-beta.3}"
+VERSION="${BETA_VERSION:-careerloop-m8-internal-beta.4}"
 TAG="${BETA_TAG:-${VERSION#careerloop-}}"
 OUT="${2:-$ROOT/.private/dist}"
 

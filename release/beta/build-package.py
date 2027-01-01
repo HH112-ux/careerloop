@@ -17,8 +17,8 @@ import zipfile
 from pathlib import Path
 
 
-DEFAULT_VERSION = "careerloop-m8-internal-beta.3"
-DEFAULT_TAG = "m8-internal-beta.3"
+DEFAULT_VERSION = "careerloop-m8-internal-beta.4"
+DEFAULT_TAG = "m8-internal-beta.4"
 DEFAULT_BASE = "0a83c0a900b86d5f1da3809677033a13697cfeeb"
 
 WHEEL_TARGETS: dict[str, dict[str, list[str]]] = {
